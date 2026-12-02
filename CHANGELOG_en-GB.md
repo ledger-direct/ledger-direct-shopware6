@@ -8,13 +8,16 @@
   chain is on, has a receiving address, and the method is assigned to the sales channel. Activating
   switches all of them on, also one you had switched off yourself before the plugin was deactivated;
   an update leaves them as you set them.
-- Needs `hardcastle/ledger-direct-core` 0.13.1. On the XRP Ledger testnet, RLUSD is the token of the
+- Needs `hardcastle/ledger-direct-core` 0.13.2. On the XRP Ledger testnet, RLUSD is the token of the
   issuer Ripple uses since the testnet reset of 2026-11-25, `rpcFL7MzZvGYFCihoUx9nrhhgAp4nSDdvG`. A
   receiving account on the testnet needs a trust line to that issuer; the check of the receiving
   account names the line when it is missing. Nothing changes on mainnet.
 - With the core's 0.13.0 comes one change in the payment sync: an answer of the ledger node that
   reports success without a list of transactions counts as a failed sync, which is logged, and no
   longer as "nothing arrived". The core's refunds are not used by the plugin yet.
+- With the core's 0.13.2 the payment sync reads the last stored ledger again on every pass. A sync
+  that failed between two pages of the node's answer could otherwise skip the rest of a ledger, and
+  a payment in it stayed unseen.
 
 # 1.12.0
 - The setting "WalletConnect project ID" explains where the ID comes from (dashboard.reown.com) and
