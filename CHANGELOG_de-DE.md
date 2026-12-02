@@ -1,5 +1,19 @@
 # Unreleased
-- Benötigt `hardcastle/ledger-direct-core` 0.13.
+- Das Deaktivieren oder Deinstallieren des Plugins schaltet seine Zahlarten ab. Bisher blieben sie an,
+  und bei inaktivem Plugin lief dessen Filter im Checkout nicht mehr: Ein Shop, der sie einem
+  Verkaufskanal zugeordnet hatte, bot XRP, RLUSD, USDC und XAH weiter an, ohne dass etwas dahinter
+  stand. Die Zahlarten selbst bleiben erhalten, für die Bestellungen, die sie tragen.
+- Das Aktivieren des Plugins schaltet seine Zahlarten ein, wie es die README schon immer sagt; bisher
+  musste jede unter Einstellungen → Zahlungsarten eingeschaltet werden. Angeboten wird eine Zahlart
+  weiterhin nur, wenn ihre Chain eingeschaltet ist, eine Empfangsadresse hat und die Zahlart dem
+  Verkaufskanal zugeordnet ist. Das Aktivieren schaltet alle ein, auch eine, die Sie vor dem
+  Deaktivieren des Plugins selbst abgeschaltet hatten; ein Update lässt sie, wie Sie sie eingestellt
+  haben.
+- Benötigt `hardcastle/ledger-direct-core` 0.13.2. Im Testnet des XRP Ledger ist RLUSD der Token des
+  Herausgebers, den Ripple seit dem Testnet-Reset vom 25.11.2026 verwendet,
+  `rpcFL7MzZvGYFCihoUx9nrhhgAp4nSDdvG`. Ein Empfangskonto im Testnet braucht eine Trustline zu diesem
+  Herausgeber; die Prüfung des Empfangskontos nennt die Trustline, wenn sie fehlt. Im Mainnet ändert
+  sich nichts.
 - Als Vorbereitung für Erstattungen legt das Update zwei Tabellen an, `ledger_direct_xrpl_refund` und
   `ledger_direct_xahau_refund`. Noch schreibt nichts hinein, und im Shop ändert sich nichts. Sie bleiben
   bei einer Deinstallation erhalten, wie der Zähler der Destination Tags: Die Zeile einer Erstattung hält
@@ -10,6 +24,10 @@
   gilt der Sync als fehlgeschlagen und nicht mehr als „nichts Neues“ (Core 0.13). Die Zahlungsseite
   arbeitet mit dem Gespeicherten weiter, und „Aktualisieren“ an der Bestellung sagt, dass die Liste
   möglicherweise nicht aktuell ist. Ein funktionierender Knoten schickt die Liste immer.
+- Mit dem Core 0.13.2 liest der Zahlungsabgleich den zuletzt gespeicherten Ledger bei jedem
+  Durchlauf noch einmal. Ein Abgleich, der zwischen zwei Seiten der Antwort des Ledger-Knotens
+  scheiterte, konnte sonst den Rest eines Ledgers überspringen, und eine Zahlung darin blieb
+  unbemerkt.
 
 # 1.12.0
 - Die Einstellung „WalletConnect-Projekt-ID“ sagt, woher die ID kommt (dashboard.reown.com), und

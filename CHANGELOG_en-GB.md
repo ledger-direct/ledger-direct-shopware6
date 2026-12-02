@@ -1,5 +1,17 @@
 # Unreleased
-- Needs `hardcastle/ledger-direct-core` 0.13.
+- Deactivating or uninstalling the plugin switches its payment methods off. They stayed on before,
+  and with the plugin inactive its checkout filter no longer ran: a shop that had assigned them to a
+  sales channel went on offering XRP, RLUSD, USDC and XAH with nothing behind them. The methods
+  themselves stay, for the orders that carry them.
+- Activating the plugin switches its payment methods on, as the README has always said; before, each
+  had to be switched on under Settings → Payment methods. A method is still offered only while its
+  chain is on, has a receiving address, and the method is assigned to the sales channel. Activating
+  switches all of them on, also one you had switched off yourself before the plugin was deactivated;
+  an update leaves them as you set them.
+- Needs `hardcastle/ledger-direct-core` 0.13.2. On the XRP Ledger testnet, RLUSD is the token of the
+  issuer Ripple uses since the testnet reset of 2026-11-25, `rpcFL7MzZvGYFCihoUx9nrhhgAp4nSDdvG`. A
+  receiving account on the testnet needs a trust line to that issuer; the check of the receiving
+  account names the line when it is missing. Nothing changes on mainnet.
 - In preparation for refunds, the update creates two tables, `ledger_direct_xrpl_refund` and
   `ledger_direct_xahau_refund`. Nothing writes to them yet and nothing in the shop changes. They are
   kept on uninstall, like the destination-tag counter: a refund's row will hold what is nowhere on the
@@ -8,6 +20,9 @@
 - An XRP Ledger or Xahau node that reports success without a list of transactions counts as a failed
   sync, no longer as "nothing new" (core 0.13). The payment page goes on with what is stored, and
   "Refresh" on the order says that the list may not be up to date. A working node always sends the list.
+- With the core's 0.13.2 the payment sync reads the last stored ledger again on every pass. A sync
+  that failed between two pages of the node's answer could otherwise skip the rest of a ledger, and
+  a payment in it stayed unseen.
 
 # 1.12.0
 - The setting "WalletConnect project ID" explains where the ID comes from (dashboard.reown.com) and
