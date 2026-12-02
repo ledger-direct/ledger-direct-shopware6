@@ -9,6 +9,15 @@
   Verkaufskanal zugeordnet ist. Das Aktivieren schaltet alle ein, auch eine, die Sie vor dem
   Deaktivieren des Plugins selbst abgeschaltet hatten; ein Update lässt sie, wie Sie sie eingestellt
   haben.
+- Benötigt `hardcastle/ledger-direct-core` 0.13.1. Im Testnet des XRP Ledger ist RLUSD der Token des
+  Herausgebers, den Ripple seit dem Testnet-Reset vom 25.11.2026 verwendet,
+  `rpcFL7MzZvGYFCihoUx9nrhhgAp4nSDdvG`. Ein Empfangskonto im Testnet braucht eine Trustline zu diesem
+  Herausgeber; die Prüfung des Empfangskontos nennt die Trustline, wenn sie fehlt. Im Mainnet ändert
+  sich nichts.
+- Mit dem Core 0.13.0 kommt eine Änderung im Zahlungsabgleich: Eine Antwort des Ledger-Knotens, die
+  Erfolg meldet, aber keine Liste von Transaktionen enthält, gilt als fehlgeschlagener Abgleich, der
+  protokolliert wird, und nicht mehr als „nichts eingegangen“. Die Erstattungen des Core nutzt das
+  Plugin noch nicht.
 
 # 1.12.0
 - Die Einstellung „WalletConnect-Projekt-ID“ sagt, woher die ID kommt (dashboard.reown.com), und
