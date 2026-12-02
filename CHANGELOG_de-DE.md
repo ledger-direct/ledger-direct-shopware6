@@ -1,4 +1,4 @@
-# Unreleased
+# 1.12.1
 - Shop zum Ausprobieren (`dev/try`): RLUSD und USDC werden einzeln eingeschaltet. Solange ein
   Herausgeber im Testnet fehlt, wie eine Zeit lang nach einem Testnet-Reset, bietet der Shop den
   anderen Stablecoin an; bisher schaltete ein fehlender Herausgeber beide ab. Das Log des Shops nennt

@@ -1,4 +1,4 @@
-# Unreleased
+# 1.12.1
 - Try shop (`dev/try`): RLUSD and USDC are switched on each by itself. While one issuer is not on the
   testnet, as for a while after a testnet reset, the shop offers the other stablecoin; before, one
   missing issuer switched both off. The shop's log names the asset that is off, and the next start
