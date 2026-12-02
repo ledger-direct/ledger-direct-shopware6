@@ -1,4 +1,8 @@
 # Unreleased
+- Try shop (`dev/try`): RLUSD and USDC are switched on each by itself. While one issuer is not on the
+  testnet, as for a while after a testnet reset, the shop offers the other stablecoin; before, one
+  missing issuer switched both off. The shop's log names the asset that is off, and the next start
+  tries again.
 - Deactivating or uninstalling the plugin switches its payment methods off. They stayed on before,
   and with the plugin inactive its checkout filter no longer ran: a shop that had assigned them to a
   sales channel went on offering XRP, RLUSD, USDC and XAH with nothing behind them. The methods

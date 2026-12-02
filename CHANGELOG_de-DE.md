@@ -1,4 +1,8 @@
 # Unreleased
+- Shop zum Ausprobieren (`dev/try`): RLUSD und USDC werden einzeln eingeschaltet. Solange ein
+  Herausgeber im Testnet fehlt, wie eine Zeit lang nach einem Testnet-Reset, bietet der Shop den
+  anderen Stablecoin an; bisher schaltete ein fehlender Herausgeber beide ab. Das Log des Shops nennt
+  das abgeschaltete Asset, und der nächste Start versucht es erneut.
 - Das Deaktivieren oder Deinstallieren des Plugins schaltet seine Zahlarten ab. Bisher blieben sie an,
   und bei inaktivem Plugin lief dessen Filter im Checkout nicht mehr: Ein Shop, der sie einem
   Verkaufskanal zugeordnet hatte, bot XRP, RLUSD, USDC und XAH weiter an, ohne dass etwas dahinter
