@@ -1,3 +1,10 @@
+# Unreleased
+- In preparation for refunds, the update creates two tables, `ledger_direct_xrpl_refund` and
+  `ledger_direct_xahau_refund`. Nothing writes to them yet and nothing in the shop changes. They are
+  kept on uninstall, like the destination-tag counter: a refund's row will hold what is nowhere on the
+  ledger (which order a payment was for, who confirmed where the money goes back to, whether the refund
+  is booked), and without it a payment could be refunded in full a second time.
+
 # 1.12.1
 - Try shop (`dev/try`): RLUSD and USDC are switched on each by itself. While one issuer is not on the
   testnet, as for a while after a testnet reset, the shop offers the other stablecoin; before, one
