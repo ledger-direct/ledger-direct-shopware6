@@ -1,4 +1,15 @@
 # Unreleased
+- In preparation for refunds, the update creates two tables, `ledger_direct_xrpl_refund` and
+  `ledger_direct_xahau_refund`. Nothing writes to them yet and nothing in the shop changes. They are
+  kept on uninstall, like the destination-tag counter: a refund's row will hold what is nowhere on the
+  ledger (which order a payment was for, who confirmed where the money goes back to, whether the refund
+  is booked), and without it a payment could be refunded in full a second time.
+
+# 1.12.1
+- Try shop (`dev/try`): RLUSD and USDC are switched on each by itself. While one issuer is not on the
+  testnet, as for a while after a testnet reset, the shop offers the other stablecoin; before, one
+  missing issuer switched both off. The shop's log names the asset that is off, and the next start
+  tries again.
 - Deactivating or uninstalling the plugin switches its payment methods off. They stayed on before,
   and with the plugin inactive its checkout filter no longer ran: a shop that had assigned them to a
   sales channel went on offering XRP, RLUSD, USDC and XAH with nothing behind them. The methods
@@ -12,14 +23,9 @@
   issuer Ripple uses since the testnet reset of 2026-11-25, `rpcFL7MzZvGYFCihoUx9nrhhgAp4nSDdvG`. A
   receiving account on the testnet needs a trust line to that issuer; the check of the receiving
   account names the line when it is missing. Nothing changes on mainnet.
-- In preparation for refunds, the update creates two tables, `ledger_direct_xrpl_refund` and
-  `ledger_direct_xahau_refund`. Nothing writes to them yet and nothing in the shop changes. They are
-  kept on uninstall, like the destination-tag counter: a refund's row will hold what is nowhere on the
-  ledger (which order a payment was for, who confirmed where the money goes back to, whether the refund
-  is booked), and without it a payment could be refunded in full a second time.
-- An XRP Ledger or Xahau node that reports success without a list of transactions counts as a failed
-  sync, no longer as "nothing new" (core 0.13). The payment page goes on with what is stored, and
-  "Refresh" on the order says that the list may not be up to date. A working node always sends the list.
+- With the core's 0.13.0 comes one change in the payment sync: an answer of the ledger node that
+  reports success without a list of transactions counts as a failed sync, which is logged, and no
+  longer as "nothing arrived". The core's refunds are not used by the plugin yet.
 - With the core's 0.13.2 the payment sync reads the last stored ledger again on every pass. A sync
   that failed between two pages of the node's answer could otherwise skip the rest of a ledger, and
   a payment in it stayed unseen.
