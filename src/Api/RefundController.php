@@ -355,8 +355,9 @@ class RefundController extends AbstractController
     }
 
     /**
-     * A yes or no. Absent is no; anything but a JSON boolean is refused: a
-     * confirmation is not read out of a text or a number.
+     * A yes or no. Absent is no, and so is null, which is "not given" in
+     * every field of the body; anything else but a JSON boolean is refused:
+     * a confirmation is not read out of a text or a number.
      *
      * @param array<string, mixed> $body
      * @throws UnexpectedValueException with the field's name

@@ -126,7 +126,7 @@ class RefundNotifier
     }
 
     /**
-     * One sentence, in English: a notification is stored as text and shown as
+     * One sentence, in English: a notification is stored once and shown as
      * stored, to every user in whatever language they work in. The details
      * are on the order.
      *
@@ -181,7 +181,8 @@ class RefundNotifier
 
     /**
      * The number the merchant knows the order by. Null when the order
-     * transaction is gone; the notification is written without it then.
+     * transaction is gone or cannot be read; the notification is written
+     * without it then, not left out.
      */
     private function orderNumber(Refund $refund, Context $context): ?string
     {
@@ -192,7 +193,17 @@ class RefundNotifier
         $criteria = new Criteria([$refund->platformReference]);
         $criteria->addAssociation('order');
 
-        $orderTransaction = $this->orderTransactions->search($criteria, $context)->getEntities()->first();
+        try {
+            $orderTransaction = $this->orderTransactions->search($criteria, $context)->getEntities()->first();
+        } catch (Throwable $error) {
+            $this->logger->warning('LedgerDirect: the order of a refund could not be read for its notification', [
+                'refund' => $refund->id,
+                'order_transaction' => $refund->platformReference,
+                'exception' => $error->getMessage(),
+            ]);
+
+            return null;
+        }
 
         return $orderTransaction instanceof OrderTransactionEntity ? $orderTransaction->getOrder()?->getOrderNumber() : null;
     }
