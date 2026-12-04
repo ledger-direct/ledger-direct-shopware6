@@ -1,9 +1,16 @@
 # Unreleased
 - In preparation for refunds, the update creates two tables, `ledger_direct_xrpl_refund` and
-  `ledger_direct_xahau_refund`. Nothing writes to them yet and nothing in the shop changes. They are
-  kept on uninstall, like the destination-tag counter: a refund's row will hold what is nowhere on the
-  ledger (which order a payment was for, who confirmed where the money goes back to, whether the refund
-  is booked), and without it a payment could be refunded in full a second time.
+  `ledger_direct_xahau_refund`. No screen of the shop uses them yet. They are kept on uninstall, like
+  the destination-tag counter: a refund's row holds what is nowhere on the ledger (which order a
+  payment was for, who confirmed where the money goes back to, whether the refund is booked), and
+  without it a payment could be refunded in full a second time.
+- In preparation for refunds, the admin API has routes to preview, create, read and cancel a refund of
+  a payment on the XRP Ledger or Xahau, and to name the transaction that paid one
+  (`/api/_action/ledger-direct/refund…`); the list of an order's received payments says what of each
+  payment can still go back. A refund is a payment request you sign in your own wallet: the plugin
+  holds no key and sends nothing. No screen uses the routes yet, and they are not complete: a refund
+  found on the ledger is not written to the order yet, and a payment that arrives after one can still
+  set the order to paid.
 
 # 1.12.1
 - Try shop (`dev/try`): RLUSD and USDC are switched on each by itself. While one issuer is not on the

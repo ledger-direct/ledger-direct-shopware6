@@ -2,11 +2,16 @@
 
 namespace Hardcastle\LedgerDirect\Api;
 
+use Exception;
+use Hardcastle\LedgerDirect\Core\Payment\PaymentIntent;
 use Hardcastle\LedgerDirect\Core\Payment\SettlementPolicy;
+use Hardcastle\LedgerDirect\Core\Refund\Refund;
 use Hardcastle\LedgerDirect\Presentation\ReceivedPaymentsPresenter;
 use Hardcastle\LedgerDirect\Service\OrderTransactionService;
 use Hardcastle\LedgerDirect\Service\PaymentStateService;
+use Hardcastle\LedgerDirect\Service\RefundFacade;
 use InvalidArgumentException;
+use Psr\Log\LoggerInterface;
 use Shopware\Core\Checkout\Order\OrderEntity;
 use Shopware\Core\Framework\Context;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -28,6 +33,11 @@ use Symfony\Component\Routing\Attribute\Route;
  * card's route (PaymentInfoController) it starts no ledger sync. Whoever
  * may read the order may read this (`order:read`). 404 for an unknown order.
  *
+ * On the XRP Ledger and Xahau every payment also says what of it can still
+ * go back and lists its refunds (`refunds`), and the transaction says what
+ * the order was refunded so far. That is read from the refund table, again
+ * without asking a node. On Stellar, which has no refunds, both are null.
+ *
  * `refresh` is the card's button: it fetches what is on the ledger for the
  * order's receiving accounts first, then answers the same list. Once a
  * transaction is no longer open nothing but the scheduled task syncs its
@@ -41,6 +51,8 @@ class ReceivedPaymentsController extends AbstractController
         private readonly OrderTransactionService $orderTransactionService,
         private readonly SettlementPolicy $settlementPolicy,
         private readonly PaymentStateService $paymentState,
+        private readonly RefundFacade $refunds,
+        private readonly LoggerInterface $logger,
     ) {
     }
 
@@ -196,13 +208,72 @@ class ReceivedPaymentsController extends AbstractController
                 continue;
             }
 
-            $transactions[] = $entry + ['unreadable' => false] + ReceivedPaymentsPresenter::present(
+            $transactions[] = $this->withRefunds($intent, $entry + ['unreadable' => false] + ReceivedPaymentsPresenter::present(
                 $intent,
                 $this->orderTransactionService->findReceivedPayments($intent),
                 $this->settlementPolicy
-            );
+            ));
         }
 
         return $transactions;
+    }
+
+    /**
+     * Adds what the core says about refunds, to the transaction and to each
+     * of its payments. All amounts are plain decimals in the units of the
+     * asset they are about: the quoted one for the transaction's sums, the
+     * payment's own for a payment.
+     *
+     * `refunds` is null where there is nothing to say: on a chain without
+     * refunds, and for a payment the core does not count (it lists what an
+     * order received, the core what can be paid back). `limits` holds, per
+     * purpose that is possible right now, the most a new refund may ask for.
+     *
+     * A refund table that cannot be read does not take the list of payments
+     * with it: the payments are what the merchant came for. The transaction
+     * then says `refundsUnreadable`, and nothing can be refunded from it
+     * until that is looked into.
+     *
+     * @param array<string, mixed> $transaction
+     * @return array<string, mixed>
+     */
+    private function withRefunds(PaymentIntent $intent, array $transaction): array
+    {
+        $transaction['refundsUnreadable'] = false;
+
+        try {
+            $overview = $this->refunds->overview($intent);
+        } catch (Exception $exception) {
+            $this->logger->error('LedgerDirect: the refunds of an order transaction could not be read', [
+                'order_transaction' => $transaction['orderTransactionId'] ?? null,
+                'exception' => $exception->getMessage(),
+            ]);
+
+            $overview = null;
+            $transaction['refundsUnreadable'] = true;
+        }
+
+        $transaction['refunds'] = $overview === null ? null : [
+            'received' => $overview->received,
+            'credited' => $overview->credited,
+            'surplus' => $overview->surplus,
+            'surplusReturnable' => $overview->surplusReturnable,
+            'orderRefunded' => $overview->orderRefunded,
+            'orderRefundState' => $overview->orderRefundState,
+        ];
+
+        foreach ($transaction['payments'] as $index => $row) {
+            $payment = $overview?->find((string) $row['hash']);
+
+            $transaction['payments'][$index]['refunds'] = $payment === null ? null : [
+                'refunded' => $payment->refunded,
+                'pending' => $payment->pending,
+                'refundable' => $payment->refundable,
+                'limits' => $payment->limits,
+                'requests' => array_map(static fn (Refund $refund): array => $refund->toArray(), $payment->refunds),
+            ];
+        }
+
+        return $transaction;
     }
 }

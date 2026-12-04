@@ -1,10 +1,18 @@
 # Unreleased
 - Als Vorbereitung für Erstattungen legt das Update zwei Tabellen an, `ledger_direct_xrpl_refund` und
-  `ledger_direct_xahau_refund`. Noch schreibt nichts hinein, und im Shop ändert sich nichts. Sie bleiben
-  bei einer Deinstallation erhalten, wie der Zähler der Destination Tags: Die Zeile einer Erstattung hält
-  fest, was nirgends auf dem Ledger steht (zu welcher Bestellung eine Zahlung gehörte, wer bestätigt hat,
+  `ledger_direct_xahau_refund`. Noch nutzt sie keine Ansicht des Shops. Sie bleiben bei einer
+  Deinstallation erhalten, wie der Zähler der Destination Tags: Die Zeile einer Erstattung hält fest,
+  was nirgends auf dem Ledger steht (zu welcher Bestellung eine Zahlung gehörte, wer bestätigt hat,
   wohin das Geld zurückgeht, ob die Erstattung verbucht ist), und ohne sie ließe sich eine Zahlung ein
   zweites Mal vollständig erstatten.
+- Als Vorbereitung für Erstattungen hat die Admin-API Routen, um eine Erstattung einer Zahlung auf dem
+  XRP Ledger oder auf Xahau in der Vorschau zu prüfen, anzulegen, zu lesen und abzubrechen und um die
+  Transaktion zu nennen, die sie bezahlt hat (`/api/_action/ledger-direct/refund…`); die Liste der
+  eingegangenen Zahlungen einer Bestellung sagt, was von jeder Zahlung noch zurückgehen kann. Eine
+  Erstattung ist eine Zahlungsanfrage, die Sie in Ihrer eigenen Wallet signieren: Das Plugin hält
+  keinen Schlüssel und sendet nichts. Noch nutzt keine Ansicht die Routen, und sie sind nicht
+  vollständig: Eine auf dem Ledger gefundene Erstattung wird noch nicht an der Bestellung vermerkt,
+  und eine Zahlung, die danach eingeht, kann die Bestellung weiterhin auf „bezahlt“ setzen.
 
 # 1.12.1
 - Shop zum Ausprobieren (`dev/try`): RLUSD und USDC werden einzeln eingeschaltet. Solange ein
