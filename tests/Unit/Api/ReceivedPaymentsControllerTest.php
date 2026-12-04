@@ -7,7 +7,11 @@ use Hardcastle\LedgerDirect\Api\ReceivedPaymentsController;
 use Hardcastle\LedgerDirect\Core\Payment\PaymentIntent;
 use Hardcastle\LedgerDirect\Core\Payment\PaymentIntentService;
 use Hardcastle\LedgerDirect\Core\Payment\SettlementPolicy;
+use Hardcastle\LedgerDirect\Core\Port\RefundRepositoryInterface;
 use Hardcastle\LedgerDirect\Core\Price\PriceService;
+use Hardcastle\LedgerDirect\Core\Refund\PaymentOverview;
+use Hardcastle\LedgerDirect\Core\Refund\Refund;
+use Hardcastle\LedgerDirect\Core\Refund\RefundDestination;
 use Hardcastle\LedgerDirect\Core\Stellar\HorizonClient;
 use Hardcastle\LedgerDirect\Core\Stellar\MemoIdService;
 use Hardcastle\LedgerDirect\Core\Stellar\PaymentIntentService as StellarPaymentIntentService;
@@ -15,15 +19,19 @@ use Hardcastle\LedgerDirect\Core\Stellar\StellarPayment;
 use Hardcastle\LedgerDirect\Core\Stellar\SyncService as StellarSyncService;
 use Hardcastle\LedgerDirect\Core\Testing\FakeConfigProvider;
 use Hardcastle\LedgerDirect\Core\Testing\InMemoryCache;
+use Hardcastle\LedgerDirect\Core\Testing\InMemoryRefundRepository;
 use Hardcastle\LedgerDirect\Core\Testing\InMemoryStellarPaymentRepository;
 use Hardcastle\LedgerDirect\Core\Testing\InMemoryXrplTransactionRepository;
 use Hardcastle\LedgerDirect\Core\Xrpl\DestinationTagService;
+use Hardcastle\LedgerDirect\Core\Xrpl\LedgerAmount;
 use Hardcastle\LedgerDirect\Core\Xrpl\SyncService;
 use Hardcastle\LedgerDirect\Core\Xrpl\SyncThrottle;
 use Hardcastle\LedgerDirect\Core\Xrpl\XrplClient;
 use Hardcastle\LedgerDirect\Core\Xrpl\XrplTransaction;
 use Hardcastle\LedgerDirect\Service\OrderTransactionService;
 use Hardcastle\LedgerDirect\Service\PaymentStateService;
+use Hardcastle\LedgerDirect\Service\RefundNotifier;
+use Hardcastle\LedgerDirect\Tests\Mock\RefundStack;
 use Hardcastle\LedgerDirect\Tests\Mock\Http\StubHttpClient;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
@@ -38,6 +46,7 @@ use Shopware\Core\Framework\DataAbstractionLayer\Search\Criteria;
 use Shopware\Core\Framework\DataAbstractionLayer\Search\EntitySearchResult;
 use Shopware\Core\System\StateMachine\Aggregation\StateMachineState\StateMachineStateEntity;
 use Symfony\Component\Routing\Attribute\Route;
+use UnexpectedValueException;
 
 /**
  * The admin route behind "Received payments": every LedgerDirect transaction
@@ -66,8 +75,14 @@ class ReceivedPaymentsControllerTest extends TestCase
 
     private StubHttpClient $httpClient;
 
+    private RefundRepositoryInterface $xrplRefunds;
+
+    private RefundRepositoryInterface $xahauRefunds;
+
     protected function setUp(): void
     {
+        $this->xrplRefunds = new InMemoryRefundRepository('XRPL');
+        $this->xahauRefunds = new InMemoryRefundRepository('XAHAU');
         $this->context = Context::createDefaultContext();
         $this->xrplTable = new InMemoryXrplTransactionRepository();
         $this->xahauTable = new InMemoryXrplTransactionRepository();
@@ -154,6 +169,77 @@ class ReceivedPaymentsControllerTest extends TestCase
     }
 
     /**
+     * What of a payment can still go back is the core's sum over the refund table: what the
+     * payment delivered, minus what executed refunds returned, minus what open requests ask
+     * for. 50 XRP arrived on a quote of 40, so 10 are surplus; a request for 15 is open.
+     */
+    public function testEveryPaymentSaysWhatCanStillGoBackAndListsItsRefunds(): void
+    {
+        $paid = strtoupper(hash('sha256', 'paid'));
+        $this->xrplTable->saveTransactions([$this->payment($paid, 1001, '50000000')]);
+        $this->xrplRefunds->insert($this->openRefund('XRPL', $paid, '15'));
+        // The same payment hash on the other chain is another payment.
+        $this->xahauRefunds->insert($this->openRefund('XAHAU', $paid, '7'));
+
+        $transaction = $this->answer($this->order([$this->transaction('tx', 'paid', 'Paid', $this->xrpQuote(1001))]))['transactions'][0];
+
+        $this->assertFalse($transaction['refundsUnreadable']);
+        $this->assertSame([
+            'received' => '50',
+            'credited' => '40',
+            'surplus' => '10',
+            'surplusReturnable' => '10',
+            'orderRefunded' => '0',
+            'orderRefundState' => PaymentOverview::ORDER_REFUND_NONE,
+        ], $transaction['refunds']);
+
+        $refunds = $transaction['payments'][0]['refunds'];
+        $this->assertSame('0', $refunds['refunded']);
+        $this->assertSame('15', $refunds['pending']);
+        $this->assertSame('35', $refunds['refundable'], '50 delivered, 15 asked for');
+        $this->assertSame('10', $refunds['limits'][Refund::PURPOSE_SURPLUS_RETURN], 'per purpose, the most a new refund may ask for');
+        $this->assertArrayHasKey(Refund::PURPOSE_ORDER_REFUND, $refunds['limits']);
+        $this->assertArrayNotHasKey(Refund::PURPOSE_WRONG_ASSET_RETURN, $refunds['limits'], 'a purpose that is not possible is not offered');
+        $this->assertSame([str_repeat('a', 32)], array_column($refunds['requests'], 'id'));
+        $this->assertSame(Refund::STATUS_AWAITING_EXECUTION, $refunds['requests'][0]['status']);
+        $this->assertSame('15', $refunds['requests'][0]['amount']);
+
+        $this->assertSame(0, $this->httpClient->ledgerRequests, 'read from the tables; no node is asked');
+    }
+
+    /**
+     * The payments are what the merchant opened the order for. A refund table that cannot
+     * be read is said, and takes neither them nor the other transactions with it.
+     */
+    public function testARefundTableThatCannotBeReadIsNamedAndDoesNotFailTheList(): void
+    {
+        $this->xrplTable->saveTransactions([$this->payment('HASH-XRPL', 1001, '40000000')]);
+        $this->xahauTable->saveTransactions([$this->payment('HASH-XAHAU', 1002, '40000000')]);
+
+        $this->xrplRefunds = $this->createStub(RefundRepositoryInterface::class);
+        $this->xrplRefunds->method('findBySource')->willThrowException(new UnexpectedValueException('Unreadable refund row.'));
+
+        $answer = $this->answer($this->order([
+            $this->transaction('tx-xrpl', 'paid', 'Paid', $this->xrpQuote(1001)),
+            $this->transaction('tx-xahau', 'paid', 'Paid', PaymentIntent::quote(
+                type: 'xahau-xah-payment', chain: 'XAHAU', network: 'testnet', baseAsset: 'XAH', quoteCurrency: 'EUR',
+                pairing: 'XAH/EUR', exchangeRate: 2.5, amountRequested: 40.0,
+                destinationAccount: self::ACCOUNT, destinationTag: 1002,
+            )),
+        ]));
+
+        [$xrpl, $xahau] = $answer['transactions'];
+
+        $this->assertTrue($xrpl['refundsUnreadable']);
+        $this->assertNull($xrpl['refunds']);
+        $this->assertSame(['HASH-XRPL'], array_column($xrpl['payments'], 'hash'), 'the payment is still listed');
+        $this->assertNull($xrpl['payments'][0]['refunds'], 'and nothing is offered for refunding from a table nobody could read');
+
+        $this->assertFalse($xahau['refundsUnreadable']);
+        $this->assertSame('40', $xahau['payments'][0]['refunds']['refundable']);
+    }
+
+    /**
      * The same key pair is an account on testnet and mainnet, and the tag counter belongs
      * to the account, so rows of both networks can carry one tag. Test money is not a
      * payment of a mainnet order, and the other way round.
@@ -209,6 +295,12 @@ class ReceivedPaymentsControllerTest extends TestCase
         $this->assertSame('https://explorer.xahau-test.net/tx/HASH-XAHAU', $xahau['payments'][0]['explorerUrl']);
         $this->assertSame(['hash-stellar:1'], array_column($stellar['payments'], 'id'), 'Stellar: its own table, its own network');
         $this->assertSame(['value' => '400', 'asset' => 'XLM', 'issuer' => null], $stellar['payments'][0]['amount']);
+
+        $this->assertNull($stellar['refunds'], 'Stellar has no refunds');
+        $this->assertNull($stellar['payments'][0]['refunds']);
+        $this->assertFalse($stellar['refundsUnreadable'], 'nothing to read is not the same as unreadable');
+        $this->assertNotNull($xrpl['refunds']);
+        $this->assertNotNull($xahau['refunds']);
     }
 
     /**
@@ -301,7 +393,24 @@ class ReceivedPaymentsControllerTest extends TestCase
         $stateHandler = $this->createMock(OrderTransactionStateHandler::class);
         $stateHandler->expects($this->never())->method($this->anything());
 
-        return new ReceivedPaymentsController($service, $settlementPolicy, new PaymentStateService($stateHandler, $service, $settlementPolicy, $logger));
+        // The list reads the refund tables and asks no node; a facade over the real core classes.
+        $refunds = RefundStack::facade(
+            $this->httpClient,
+            $this->xrplTable,
+            $this->xahauTable,
+            $this->xrplRefunds,
+            $this->xahauRefunds,
+            new RefundNotifier(null, $this->createStub(EntityRepository::class), $logger),
+            $logger
+        );
+
+        return new ReceivedPaymentsController(
+            $service,
+            $settlementPolicy,
+            new PaymentStateService($stateHandler, $service, $settlementPolicy, $logger),
+            $refunds,
+            $logger
+        );
     }
 
     /**
@@ -350,6 +459,27 @@ class ReceivedPaymentsControllerTest extends TestCase
             network: $network, ledgerIndex: $ledgerIndex, hash: $hash, ctid: 'C000000000000000', account: 'rSender',
             destination: self::ACCOUNT, destinationTag: $tag, date: 848499942,
             meta: ['TransactionResult' => 'tesSUCCESS', 'delivered_amount' => $delivered], tx: [],
+        );
+    }
+
+    /** A request for $amount of the payment's native asset back to its sender, awaiting execution. */
+    private function openRefund(string $chain, string $sourceHash, string $amount): Refund
+    {
+        return Refund::request(
+            id: str_repeat($chain === 'XRPL' ? 'a' : 'b', 32),
+            chain: $chain,
+            network: 'testnet',
+            purpose: Refund::PURPOSE_ORDER_REFUND,
+            platformReference: 'tx',
+            sourceHash: $sourceHash,
+            serial: 1,
+            payingAccount: self::ACCOUNT,
+            destination: new RefundDestination('rD8GY2xd9q8aRtfYqBWdngj2TsF2wL5Jnk', null, RefundDestination::ORIGIN_SENDER, RefundDestination::ATTESTATION_OWN_WALLET),
+            amount: LedgerAmount::native($amount),
+            reference: strtoupper(hash('sha256', $chain . $sourceHash)),
+            createdAt: 1_800_000_000,
+            createdLedger: 2000,
+            createdBy: 'm.jansen',
         );
     }
 

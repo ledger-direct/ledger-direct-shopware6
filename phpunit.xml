@@ -13,7 +13,8 @@
     <server name="APP_ENV" value="test" force="true"/>
     <server name="KERNEL_CLASS" value="\Shopware\Core\Framework\Test\TestKernel" />
     <env name="APP_DEBUG" value="1"/>
-    <env name="APP_SECRET" value="s$cretf0rt3st"/>
+    <!-- At least 32 bytes: Shopware signs the admin API's tokens with it, and refuses a shorter key. -->
+    <env name="APP_SECRET" value="s$cretf0rt3st-and-long-enough-to-sign-with"/>
     <env name="SHELL_VERBOSITY" value="-1"/>
     <env name="SYMFONY_DEPRECATIONS_HELPER" value="weak"/>
   </php>

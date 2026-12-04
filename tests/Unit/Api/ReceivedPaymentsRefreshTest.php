@@ -14,6 +14,7 @@ use Hardcastle\LedgerDirect\Core\Stellar\PaymentIntentService as StellarPaymentI
 use Hardcastle\LedgerDirect\Core\Stellar\SyncService as StellarSyncService;
 use Hardcastle\LedgerDirect\Core\Testing\FakeConfigProvider;
 use Hardcastle\LedgerDirect\Core\Testing\InMemoryCache;
+use Hardcastle\LedgerDirect\Core\Testing\InMemoryRefundRepository;
 use Hardcastle\LedgerDirect\Core\Testing\InMemoryStellarPaymentRepository;
 use Hardcastle\LedgerDirect\Core\Testing\InMemoryXrplTransactionRepository;
 use Hardcastle\LedgerDirect\Core\Xrpl\DestinationTagService;
@@ -22,6 +23,8 @@ use Hardcastle\LedgerDirect\Core\Xrpl\SyncThrottle;
 use Hardcastle\LedgerDirect\Core\Xrpl\XrplClient;
 use Hardcastle\LedgerDirect\Service\OrderTransactionService;
 use Hardcastle\LedgerDirect\Service\PaymentStateService;
+use Hardcastle\LedgerDirect\Service\RefundNotifier;
+use Hardcastle\LedgerDirect\Tests\Mock\RefundStack;
 use Hardcastle\LedgerDirect\Tests\Mock\Http\HorizonStub;
 use Hardcastle\LedgerDirect\Tests\Mock\Http\LedgerNodeStub;
 use Hardcastle\LedgerDirect\Tests\Mock\Http\StubHttpClient;
@@ -468,7 +471,17 @@ class ReceivedPaymentsRefreshTest extends TestCase
         return $this->controller = new ReceivedPaymentsController(
             $service,
             $settlementPolicy,
-            new PaymentStateService($this->stateHandler, $service, $settlementPolicy, $logger)
+            new PaymentStateService($this->stateHandler, $service, $settlementPolicy, $logger),
+            RefundStack::facade(
+                $this->xrplNode,
+                $this->xrplTable,
+                $this->xahauTable,
+                new InMemoryRefundRepository('XRPL'),
+                new InMemoryRefundRepository('XAHAU'),
+                new RefundNotifier(null, $this->createStub(EntityRepository::class), $logger),
+                $logger
+            ),
+            $logger
         );
     }
 

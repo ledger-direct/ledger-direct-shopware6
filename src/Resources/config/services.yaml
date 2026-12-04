@@ -56,6 +56,17 @@ services:
             - '@Hardcastle\LedgerDirect\Service\OrderTransactionService'
             - '@Hardcastle\LedgerDirect\Core\Payment\SettlementPolicy'
             - '@Hardcastle\LedgerDirect\Service\PaymentStateService'
+            - '@Hardcastle\LedgerDirect\Service\RefundFacade'
+            - '@logger'
+        calls:
+            - [setContainer, ['@service_container']]
+
+    Hardcastle\LedgerDirect\Api\RefundController:
+        public: true
+        arguments:
+            - '@Hardcastle\LedgerDirect\Service\OrderTransactionService'
+            - '@Hardcastle\LedgerDirect\Service\RefundFacade'
+            - '@user.repository'
         calls:
             - [setContainer, ['@service_container']]
 
@@ -391,9 +402,8 @@ services:
 
     # Refunds (core 0.13), one stack per chain that speaks the XRPL protocol: its own table, node and
     # throttle, nothing shared with the other chain. The arguments are named, so a chain cannot slip
-    # into another argument's place. Nothing uses these services yet; they are public until the
-    # refund routes do, because the container removes a private service nobody asks for, and the
-    # wiring could then not be tested.
+    # into another argument's place. They are public so that the wiring can be tested service by
+    # service: which node, which table and which key space each of them is on.
     Hardcastle\LedgerDirect\Port\DbalRefundRepository:
         public: true
         arguments:
@@ -474,3 +484,22 @@ services:
             $intervalSeconds: !php/const Hardcastle\LedgerDirect\Core\Payment\PaymentStatus::MIN_SYNC_INTERVAL_SECONDS
             $chain: 'XAHAU'
             $purpose: 'refund'
+
+    # A shop without the administration has no notification entity; the log entry remains.
+    Hardcastle\LedgerDirect\Service\RefundNotifier:
+        arguments:
+            $notifications: '@?notification.repository'
+            $orderTransactions: '@order_transaction.repository'
+            $logger: '@logger'
+
+    # One refund service, reconciler and throttle per chain, each from that chain's stack above.
+    Hardcastle\LedgerDirect\Service\RefundFacade:
+        arguments:
+            $xrplRefunds: '@Hardcastle\LedgerDirect\Core\Xrpl\RefundService'
+            $xrplReconciler: '@Hardcastle\LedgerDirect\Core\Xrpl\RefundReconciler'
+            $xrplThrottle: '@ledger_direct.xrpl.refund_throttle'
+            $xahauRefunds: '@ledger_direct.xahau.refunds'
+            $xahauReconciler: '@ledger_direct.xahau.refund_reconciler'
+            $xahauThrottle: '@ledger_direct.xahau.refund_throttle'
+            $notifier: '@Hardcastle\LedgerDirect\Service\RefundNotifier'
+            $logger: '@logger'
