@@ -259,6 +259,33 @@ class RefundNotifierTest extends TestCase
         $this->assertSame('The table is locked.', $this->logger->records()[1]['context']['exception']);
     }
 
+    /**
+     * The order's number is a help in the message, not what the message is
+     * for. When it cannot be read, the notification is written without it.
+     */
+    public function testAnOrderThatCannotBeReadDoesNotKeepTheNotificationBack(): void
+    {
+        $written = [];
+        $notifications = $this->createStub(EntityRepository::class);
+        $notifications->method('create')->willReturnCallback(function (array $rows) use (&$written): EntityWrittenContainerEvent {
+            array_push($written, ...$rows);
+
+            return $this->createStub(EntityWrittenContainerEvent::class);
+        });
+        $orderTransactions = $this->createStub(EntityRepository::class);
+        $orderTransactions->method('search')->willThrowException(new \RuntimeException('The order could not be read.'));
+        $notifier = new RefundNotifier($notifications, $orderTransactions, $this->logger);
+
+        $notifier->finding($this->refund(), $this->finding());
+        $notifier->destinationEntered($this->refund());
+
+        $this->assertCount(2, $written);
+        $this->assertStringContainsString('concerns a refund and did not execute it (' . RefundFinding::TAG_MISMATCH . ', ' . str_repeat('C', 64) . ')', $written[0]['message']);
+        $this->assertStringContainsString('m.jansen created a refund to a destination entered by hand: rD8GY2xd9q8aRtfYqBWdngj2TsF2wL5Jnk, destination tag 12345', $written[1]['message']);
+        $this->assertSame(['warning', 'warning', 'notice', 'warning'], array_column($this->logger->records(), 'level'), 'each is logged, and so is each lookup that failed; no notification failed');
+        $this->assertSame('The order could not be read.', $this->logger->records()[1]['context']['exception']);
+    }
+
     private function orderTransactions(?string $orderNumber): EntityRepository
     {
         $found = [];

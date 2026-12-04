@@ -305,6 +305,40 @@ class RefundControllerTest extends TestCase
     }
 
     /**
+     * JSON null is how a client says "not given". It is read as absent in
+     * every field that may be absent, a confirmation included, and an
+     * absent confirmation is no confirmation.
+     */
+    public function testNullIsNotGivenAndNoConfirmation(): void
+    {
+        $this->paid('A', '40000000');
+        $body = new Request([], [
+            'orderTransactionId' => self::ORDER_TRANSACTION,
+            'sourceHash' => self::hash('A'),
+            'purpose' => Refund::PURPOSE_ORDER_REFUND,
+            'amount' => '10',
+            'fiatAmount' => null,
+            'everything' => null,
+            'destination' => null,
+            'destinationTag' => null,
+            'destinationTagRepeat' => null,
+            'ownWalletConfirmed' => null,
+            'reason' => null,
+        ]);
+
+        $response = $this->controller()->preview($body, $this->asUser());
+        $preview = self::json($response)['preview'];
+
+        $this->assertSame(200, $response->getStatusCode());
+        $this->assertSame([RefundNotice::CONFIRMATION_REQUIRED], self::blocking($preview['notices']));
+        $this->assertSame(self::CUSTOMER, $preview['destination']);
+
+        $refused = $this->controller()->create($body, $this->asUser());
+        $this->assertSame(422, $refused->getStatusCode());
+        $this->assertSame([], $this->xrplRefunds->storedRows());
+    }
+
+    /**
      * The tag and its repetition reach the core as they were typed: it is
      * the core that compares them, and it refuses when they differ.
      */

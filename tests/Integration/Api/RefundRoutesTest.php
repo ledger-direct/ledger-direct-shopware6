@@ -351,6 +351,18 @@ class RefundRoutesTest extends TestCase
         );
     }
 
+    /** A payment method no plugin brought: the shop's own, never one of LedgerDirect's. */
+    private function aPaymentMethodThatIsNotOurs(): string
+    {
+        $id = $this->getContainer()->get(Connection::class)->fetchOne(
+            'SELECT LOWER(HEX(`id`)) FROM `payment_method` WHERE `plugin_id` IS NULL ORDER BY `active` DESC, `id` ASC LIMIT 1'
+        );
+        $this->assertIsString($id, 'the shop has a payment method of its own');
+        $this->assertNotContains($id, PaymentMethodInstaller::paymentMethodIds());
+
+        return $id;
+    }
+
     /**
      * An order with one transaction: quoted as 40 XRP for 100.00 EUR on the
      * given tag, or, without a tag, of a payment method that is not ours.
@@ -368,7 +380,7 @@ class RefundRoutesTest extends TestCase
         $data[0]['orderNumber'] = 'T' . substr($orderId, 0, 12);
         $transaction = [
             'id' => $orderTransactionId,
-            'paymentMethodId' => $tag === null ? $this->getValidPaymentMethodId() : PaymentMethodInstaller::XRP_PAYMENT_ID,
+            'paymentMethodId' => $tag === null ? $this->aPaymentMethodThatIsNotOurs() : PaymentMethodInstaller::XRP_PAYMENT_ID,
             'stateId' => $this->getContainer()->get(InitialStateIdLoader::class)->get(OrderTransactionStates::STATE_MACHINE),
             'amount' => new CalculatedPrice(100, 100, new CalculatedTaxCollection(), new TaxRuleCollection()),
         ];
