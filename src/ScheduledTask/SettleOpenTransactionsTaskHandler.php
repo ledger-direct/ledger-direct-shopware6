@@ -6,6 +6,7 @@ use Hardcastle\LedgerDirect\Installer\PaymentMethodInstaller;
 use Hardcastle\LedgerDirect\Port\ShopwareConfigProvider;
 use Hardcastle\LedgerDirect\Service\OrderTransactionService;
 use Hardcastle\LedgerDirect\Service\PaymentStateService;
+use Hardcastle\LedgerDirect\Service\RefundFacade;
 use Psr\Log\LoggerInterface;
 use Shopware\Core\Checkout\Order\Aggregate\OrderTransaction\OrderTransactionEntity;
 use Shopware\Core\Checkout\Order\Aggregate\OrderTransaction\OrderTransactionStates;
@@ -16,7 +17,11 @@ use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 use Throwable;
 
 /**
- * The configured receiving account of every enabled chain is synced on every run, then one node
+ * First the refunds: the paying account of every refund that is looked after is read, findings
+ * are told and executed refunds booked (RefundFacade::lookAfterWatched()). Before the orders,
+ * so that a refund found executed in this run is on its order before a payment is matched to it.
+ *
+ * Then the configured receiving account of every enabled chain is synced on every run, then one node
  * request per further receiving account and network of the open orders,
  * then every open order matched against the local transaction table — not one sync per
  * order. Unthrottled: this is the safety net on its own schedule, the
@@ -36,6 +41,7 @@ final class SettleOpenTransactionsTaskHandler extends ScheduledTaskHandler
         private readonly OrderTransactionService $orderTransactionService,
         private readonly PaymentStateService $paymentState,
         private readonly ShopwareConfigProvider $configProvider,
+        private readonly RefundFacade $refunds,
     ) {
         parent::__construct($scheduledTaskRepository, $logger);
     }
@@ -43,6 +49,10 @@ final class SettleOpenTransactionsTaskHandler extends ScheduledTaskHandler
     public function run(): void
     {
         $context = Context::createCLIContext();
+
+        // Nothing in it throws: a refund that cannot be looked after must not keep an order from being settled.
+        $refunds = $this->refunds->lookAfterWatched();
+
         $transactions = $this->orderTransactionService->findOpenLedgerDirectTransactions($context);
 
         // The configured receiving account is synced on every run, open orders or not: a
@@ -99,6 +109,7 @@ final class SettleOpenTransactionsTaskHandler extends ScheduledTaskHandler
             'accounts_synced' => count($accounts),
             'checked' => count($matchable),
             'settled' => $settled,
+            'refunds' => $refunds,
         ]);
     }
 

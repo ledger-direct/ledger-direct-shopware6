@@ -63,6 +63,9 @@
       "successRedirect": "Redirection vers votre commande dans %seconds% s",
       "successButton": "Continuer vers votre commande",
       "backToCart": "Retour au panier",
+      "refundNoticeTitle": "Remboursement de cette commande",
+      "refundOpen": "Un remboursement est en cours pour cette commande. Merci de ne pas payer de nouveau.",
+      "refundExecuted": "Un remboursement a été versé pour cette commande. Merci de ne pas payer de nouveau.",
       "identifier": {
         "XRPL": {
           "step": "Destination tag",

@@ -29,6 +29,11 @@ use Throwable;
  *   the account the payment came from goes where a user of the shop said.
  *   Whoever may change orders may enter one, so everybody who may change
  *   orders is told who did, for which order and where to.
+ * - **A payment the shop did not count:** while a refund of an order's money
+ *   is open or executed, a payment that would settle the order does not set
+ *   it to paid, because the sum it settles with still contains the refunded
+ *   money. The merchant decides what the payment is, so everybody who may
+ *   read orders is told that it arrived.
  *
  * The row is written to the `notification` entity directly: the service in
  * front of it lives in another namespace in Shopware 6.6 than in 6.7 and is
@@ -60,8 +65,9 @@ class RefundNotifier
     private const DESTINATION_PRIVILEGES = ['order:update'];
 
     /**
-     * With these two, the longest message is 251 characters (a finding)
-     * or 248 (an entered destination with a tag of ten digits).
+     * With these two, the longest message is 251 characters (a finding),
+     * 248 (an entered destination with a tag of ten digits) or 231 (a
+     * payment that was not counted).
      */
     private const MAX_ORDER_NUMBER_LENGTH = 24;
     private const MAX_USER_NAME_LENGTH = 64;
@@ -93,6 +99,29 @@ class RefundNotifier
             $orderNumber === null ? '' : ' of order ' . self::fit($orderNumber, self::MAX_ORDER_NUMBER_LENGTH),
             $finding->code,
             $finding->hash
+        ));
+    }
+
+    /**
+     * A payment arrived that would have settled the order, and the order was
+     * not set to paid because of this refund.
+     *
+     * @param string $hash the newest transaction that paid towards the order
+     */
+    public function paymentNotCounted(Refund $refund, string $hash): void
+    {
+        $this->logger->warning('LedgerDirect: payment on an order with a refund, the order was not set to paid', [
+            'refund' => $refund->id,
+            'chain' => $refund->chain,
+            'network' => $refund->network,
+            'order_transaction' => $refund->platformReference,
+            'hash' => $hash,
+        ]);
+
+        $this->notify($refund, 'warning', self::FINDING_PRIVILEGES, static fn (?string $orderNumber): string => sprintf(
+            'LedgerDirect: a payment arrived%s, which has a refund. The order was not set to paid by itself (%s). Open the order to see what arrived.',
+            $orderNumber === null ? ' for an order' : ' for order ' . self::fit($orderNumber, self::MAX_ORDER_NUMBER_LENGTH),
+            $hash
         ));
     }
 

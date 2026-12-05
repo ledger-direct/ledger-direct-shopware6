@@ -63,6 +63,9 @@
       "successRedirect": "Door naar uw bestelling over %seconds% s",
       "successButton": "Verder naar uw bestelling",
       "backToCart": "Terug naar winkelwagen",
+      "refundNoticeTitle": "Terugbetaling voor deze bestelling",
+      "refundOpen": "Voor deze bestelling wordt een terugbetaling verwerkt. Betaal niet opnieuw.",
+      "refundExecuted": "Voor deze bestelling is een terugbetaling uitbetaald. Betaal niet opnieuw.",
       "identifier": {
         "XRPL": {
           "step": "Destination tag",

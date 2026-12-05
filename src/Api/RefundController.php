@@ -175,7 +175,8 @@ class RefundController extends AbstractController
         }
 
         $cancellation = $this->refunds->cancel($refund);
-        $now = $cancellation->refund;
+        // Read again: a refund found executed instead was booked after the core made its answer.
+        $now = $cancellation->refund === null ? null : ($this->find($refundId) ?? $cancellation->refund);
 
         if ($now === null) {
             return self::notFound();

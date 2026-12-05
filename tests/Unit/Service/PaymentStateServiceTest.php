@@ -5,12 +5,16 @@ namespace Hardcastle\LedgerDirect\Tests\Unit\Service;
 use Hardcastle\LedgerDirect\Core\Payment\PaymentIntent;
 use Hardcastle\LedgerDirect\Core\Payment\SettlementPolicy;
 use Hardcastle\LedgerDirect\Service\OrderTransactionService;
+use Hardcastle\LedgerDirect\Core\Refund\Refund;
+use Hardcastle\LedgerDirect\Core\Refund\RefundDestination;
+use Hardcastle\LedgerDirect\Core\Testing\RecordingLogger;
+use Hardcastle\LedgerDirect\Core\Xrpl\LedgerAmount;
 use Hardcastle\LedgerDirect\Service\PaymentStateService;
+use Hardcastle\LedgerDirect\Service\RefundFacade;
 use Mockery;
 use Mockery\Adapter\Phpunit\MockeryPHPUnitIntegration;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
-use Psr\Log\NullLogger;
 use Shopware\Core\Checkout\Order\Aggregate\OrderTransaction\OrderTransactionEntity;
 use Shopware\Core\Checkout\Order\Aggregate\OrderTransaction\OrderTransactionStateHandler;
 use Shopware\Core\Framework\Api\Context\SystemSource;
@@ -34,11 +38,23 @@ class PaymentStateServiceTest extends TestCase
 
     private Context $context;
 
+    /** @var RefundFacade&Mockery\MockInterface */
+    private RefundFacade $refunds;
+
+    private RecordingLogger $logger;
+
     protected function setUp(): void
     {
         $this->stateHandler = Mockery::mock(OrderTransactionStateHandler::class);
         $this->orderTransactionService = Mockery::mock(OrderTransactionService::class);
+        // The record on the transaction before the ledger is asked: nothing has arrived yet.
+        $this->orderTransactionService->shouldReceive('readPaymentIntent')->andReturn(self::quote())->byDefault();
         $this->context = new Context(new SystemSource());
+        /** @var RefundFacade&Mockery\MockInterface $refunds */
+        $refunds = Mockery::mock(RefundFacade::class);
+        $refunds->shouldReceive('holding')->andReturn(null)->byDefault();
+        $this->refunds = $refunds;
+        $this->logger = new RecordingLogger();
     }
 
     #[DataProvider('openStates')]
@@ -176,6 +192,113 @@ class PaymentStateServiceTest extends TestCase
         $this->assertSame($transaction, $this->service()->syncAndApply($transaction, $this->context, throttled: true));
     }
 
+    /**
+     * 60 of 100 paid, 60 refunded, 40 arriving: the sum says 100 and the
+     * order is not paid. While a refund of the order's money is open or
+     * executed, no payment sets the transaction to paid by itself.
+     */
+    #[DataProvider('openStates')]
+    public function testASettledIntentDoesNotSetATransactionToPaidThatARefundHolds(string $from): void
+    {
+        $this->refunds->shouldReceive('holding')->once()->with(self::TX_ID, Mockery::type(PaymentIntent::class))->andReturn(self::refund());
+        $this->refunds->shouldReceive('paymentNotCounted')->never();
+        $this->stateHandler->shouldReceive('paid')->never();
+        $this->stateHandler->shouldReceive('paidPartially')->never();
+
+        $this->assertNull($this->service()->applyState($this->transaction($from), self::settled(), $this->context));
+    }
+
+    /**
+     * Only "paid" is kept back. A payment that falls short is partly paid
+     * with or without a refund, and no refund is looked for to say so.
+     */
+    public function testAShortPaymentIsAppliedWithoutLookingForARefund(): void
+    {
+        $this->refunds->shouldReceive('holding')->never();
+        $this->stateHandler->shouldReceive('paidPartially')->once()->with(self::TX_ID, $this->context);
+
+        $this->assertSame('paid_partially', $this->service()->applyState($this->transaction('open'), self::partial(), $this->context));
+    }
+
+    /** The refund table is asked where paid would be set and nowhere else: not for a state that is there, not for a closed one. */
+    public function testNoRefundIsLookedForWhereNothingWouldBeSetToPaid(): void
+    {
+        $this->refunds->shouldReceive('holding')->never();
+        $this->stateHandler->shouldReceive('paid')->never();
+
+        $service = $this->service();
+        $service->applyState($this->transaction('paid'), self::settled(), $this->context);
+        $service->applyState($this->transaction('refunded'), self::settled(), $this->context);
+        $service->applyState($this->transaction('paid_partially'), self::partial(), $this->context);
+        $service->applyState($this->transaction('open'), self::quote(), $this->context);
+    }
+
+    /**
+     * The merchant is told that a payment arrived and was not counted, once:
+     * by the look that first sees it on the record, not by every look after.
+     */
+    #[DataProvider('looks')]
+    public function testAPaymentThatIsNotCountedIsToldByTheLookThatFirstSeesIt(string $look): void
+    {
+        $refund = self::refund();
+        $transaction = $this->transaction('paid_partially');
+        $topUp = self::quote()->withFulfillment('TOP-UP', 100.0, 'CTID');
+
+        // The record names the first payment; the look finds the second and writes it; the next look reads that.
+        $this->orderTransactionService->shouldReceive('readPaymentIntent')->with($transaction)->andReturn(self::partial(), $topUp);
+        $this->orderTransactionService->shouldReceive('syncOrderTransaction')->andReturn($topUp);
+        $this->orderTransactionService->shouldReceive('matchOrderTransaction')->andReturn($topUp);
+        $this->orderTransactionService->shouldReceive('getOrderTransactionById')->never();
+        $this->refunds->shouldReceive('holding')->twice()->andReturn($refund);
+        $this->refunds->shouldReceive('paymentNotCounted')->once()->with($refund, 'TOP-UP');
+        $this->stateHandler->shouldReceive('paid')->never();
+
+        $service = $this->service();
+
+        foreach ([1, 2] as $_) {
+            $after = $look === 'sync'
+                ? $service->syncAndApply($transaction, $this->context, throttled: true)
+                : $service->matchAndApply($transaction, $this->context);
+
+            $this->assertSame($transaction, $after, 'nothing changed, so nothing is loaded again');
+        }
+    }
+
+    public static function looks(): array
+    {
+        return [
+            'the payment page and its poll' => ['sync'],
+            'the scheduled task and the refresh button' => ['match'],
+        ];
+    }
+
+    /** finalize() applies the record as it stands: a payment it did not find itself is not news. */
+    public function testApplyingARecordThatWasThereTellsNothing(): void
+    {
+        $this->refunds->shouldReceive('holding')->once()->andReturn(self::refund());
+        $this->refunds->shouldReceive('paymentNotCounted')->never();
+        $this->stateHandler->shouldReceive('paid')->never();
+
+        $this->assertNull($this->service()->applyState($this->transaction('paid_partially'), self::settled(), $this->context));
+    }
+
+    /**
+     * Whether a refund holds the transaction cannot be told. It is not set
+     * to paid on a guess; the next look asks again.
+     */
+    public function testARefundTableThatCannotBeReadSetsNothingToPaid(): void
+    {
+        $this->refunds->shouldReceive('holding')->once()->andThrow(new \RuntimeException('The refund table cannot be read.'));
+        $this->refunds->shouldReceive('paymentNotCounted')->never();
+        $this->stateHandler->shouldReceive('paid')->never();
+
+        $this->assertNull($this->service()->applyState($this->transaction('open'), self::settled(), $this->context, arrivedNow: true));
+
+        $errors = array_values(array_filter($this->logger->records(), static fn (array $record): bool => $record['level'] === 'error'));
+        $this->assertCount(1, $errors);
+        $this->assertSame('LedgerDirect: the refunds of an order transaction could not be read, it is not set to paid', $errors[0]['message']);
+    }
+
     public function testReopenOnlyFromTheStatesTheCustomerIsAwayIn(): void
     {
         $this->stateHandler->shouldReceive('reopen')->twice()->with(self::TX_ID, $this->context);
@@ -190,7 +313,7 @@ class PaymentStateServiceTest extends TestCase
 
     private function service(): PaymentStateService
     {
-        return new PaymentStateService($this->stateHandler, $this->orderTransactionService, new SettlementPolicy(), new NullLogger());
+        return new PaymentStateService($this->stateHandler, $this->orderTransactionService, new SettlementPolicy(), $this->logger, $this->refunds);
     }
 
     private function transaction(string $state): OrderTransactionEntity
@@ -203,6 +326,18 @@ class PaymentStateServiceTest extends TestCase
         $transaction->shouldReceive('getStateMachineState')->andReturn($stateEntity);
 
         return $transaction;
+    }
+
+    /** A refund of the order's money that awaits execution. */
+    private static function refund(): Refund
+    {
+        return Refund::request(
+            id: str_repeat('a', 32), chain: 'XRPL', network: 'testnet', purpose: Refund::PURPOSE_ORDER_REFUND,
+            platformReference: self::TX_ID, sourceHash: str_repeat('A', 64), serial: 1,
+            payingAccount: 'rHKho3gASqL4SQYjnrrKdAoq2a3vyyLLKL',
+            destination: new RefundDestination('rD8GY2xd9q8aRtfYqBWdngj2TsF2wL5Jnk', 7, RefundDestination::ORIGIN_STATED),
+            amount: LedgerAmount::native('60'), reference: str_repeat('D', 64), createdAt: 1_800_000_000, createdLedger: 2000, createdBy: 'm.jansen',
+        );
     }
 
     private static function quote(): PaymentIntent
