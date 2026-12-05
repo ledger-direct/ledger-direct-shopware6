@@ -39,9 +39,12 @@ use Throwable;
  * the merchant decides. If the refund table cannot be read, nothing is set
  * to paid either: not on a guess.
  *
- * **Every new payment on a transaction a refund holds is told to the
+ * **A payment that arrives on a transaction a refund holds is told to the
  * administration,** whether it would have settled the order or still falls
- * short of it: the merchant is paying money back while money comes in.
+ * short of it: the merchant is paying money back while money comes in. Told
+ * is what a look finds new, with the newest transaction on the record: two
+ * payments that one look finds are one notification, and the list of
+ * received payments has both.
  */
 final class PaymentStateService
 {
