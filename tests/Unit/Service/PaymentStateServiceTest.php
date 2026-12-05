@@ -201,7 +201,7 @@ class PaymentStateServiceTest extends TestCase
     public function testASettledIntentDoesNotSetATransactionToPaidThatARefundHolds(string $from): void
     {
         $this->refunds->shouldReceive('holding')->once()->with(self::TX_ID, Mockery::type(PaymentIntent::class))->andReturn(self::refund());
-        $this->refunds->shouldReceive('paymentNotCounted')->never();
+        $this->refunds->shouldReceive('paymentOnHeldOrder')->never();
         $this->stateHandler->shouldReceive('paid')->never();
         $this->stateHandler->shouldReceive('paidPartially')->never();
 
@@ -250,7 +250,7 @@ class PaymentStateServiceTest extends TestCase
         $this->orderTransactionService->shouldReceive('matchOrderTransaction')->andReturn($topUp);
         $this->orderTransactionService->shouldReceive('getOrderTransactionById')->never();
         $this->refunds->shouldReceive('holding')->twice()->andReturn($refund);
-        $this->refunds->shouldReceive('paymentNotCounted')->once()->with($refund, 'TOP-UP');
+        $this->refunds->shouldReceive('paymentOnHeldOrder')->once()->with($refund, 'TOP-UP');
         $this->stateHandler->shouldReceive('paid')->never();
 
         $service = $this->service();
@@ -272,11 +272,70 @@ class PaymentStateServiceTest extends TestCase
         ];
     }
 
+    /**
+     * 16 of 40 paid and being refunded, 10 more arrive: still short, and the
+     * state is the one that is there. The merchant is told all the same:
+     * money comes in on an order they are paying back.
+     */
+    public function testAPaymentThatStillFallsShortOnAHeldOrderIsToldToo(): void
+    {
+        $refund = self::refund();
+        $transaction = $this->transaction('paid_partially');
+        $more = self::quote()->withFulfillment('MORE', 80.0, 'CTID');
+
+        $this->orderTransactionService->shouldReceive('readPaymentIntent')->with($transaction)->andReturn(self::partial(), $more);
+        $this->orderTransactionService->shouldReceive('matchOrderTransaction')->andReturn($more);
+        $this->refunds->shouldReceive('holding')->once()->with(self::TX_ID, Mockery::type(PaymentIntent::class))->andReturn($refund);
+        $this->refunds->shouldReceive('paymentOnHeldOrder')->once()->with($refund, 'MORE');
+        $this->stateHandler->shouldReceive('paid')->never();
+        $this->stateHandler->shouldReceive('paidPartially')->never();
+
+        $service = $this->service();
+        $service->matchAndApply($transaction, $this->context);
+        $service->matchAndApply($transaction, $this->context);
+    }
+
+    /** A first payment that falls short is applied as always, held or not, and told when it is held. */
+    public function testAShortPaymentOnAHeldOrderIsAppliedAndTold(): void
+    {
+        $refund = self::refund();
+        $transaction = $this->transaction('open');
+
+        $this->orderTransactionService->shouldReceive('matchOrderTransaction')->andReturn(self::partial());
+        $this->orderTransactionService->shouldReceive('getOrderTransactionById')->andReturn($transaction);
+        $this->refunds->shouldReceive('holding')->once()->andReturn($refund);
+        $this->refunds->shouldReceive('paymentOnHeldOrder')->once()->with($refund, 'HASH');
+        $this->stateHandler->shouldReceive('paidPartially')->once()->with(self::TX_ID, $this->context);
+
+        $this->service()->matchAndApply($transaction, $this->context);
+    }
+
+    /**
+     * A refund table that cannot be read keeps nothing but "paid" back: a
+     * payment that falls short is applied, and the log says that it could
+     * not be told.
+     */
+    public function testAShortPaymentIsAppliedAlsoWhenTheRefundTableCannotBeRead(): void
+    {
+        $transaction = $this->transaction('open');
+
+        $this->orderTransactionService->shouldReceive('matchOrderTransaction')->andReturn(self::partial());
+        $this->orderTransactionService->shouldReceive('getOrderTransactionById')->andReturn($transaction);
+        $this->refunds->shouldReceive('holding')->once()->andThrow(new \RuntimeException('The refund table cannot be read.'));
+        $this->refunds->shouldReceive('paymentOnHeldOrder')->never();
+        $this->stateHandler->shouldReceive('paidPartially')->once()->with(self::TX_ID, $this->context);
+
+        $this->service()->matchAndApply($transaction, $this->context);
+
+        $errors = array_values(array_filter($this->logger->records(), static fn (array $record): bool => $record['level'] === 'error'));
+        $this->assertSame(['LedgerDirect: the refunds of an order transaction could not be read, a payment on it may go untold'], array_column($errors, 'message'));
+    }
+
     /** finalize() applies the record as it stands: a payment it did not find itself is not news. */
     public function testApplyingARecordThatWasThereTellsNothing(): void
     {
         $this->refunds->shouldReceive('holding')->once()->andReturn(self::refund());
-        $this->refunds->shouldReceive('paymentNotCounted')->never();
+        $this->refunds->shouldReceive('paymentOnHeldOrder')->never();
         $this->stateHandler->shouldReceive('paid')->never();
 
         $this->assertNull($this->service()->applyState($this->transaction('paid_partially'), self::settled(), $this->context));
@@ -289,7 +348,7 @@ class PaymentStateServiceTest extends TestCase
     public function testARefundTableThatCannotBeReadSetsNothingToPaid(): void
     {
         $this->refunds->shouldReceive('holding')->once()->andThrow(new \RuntimeException('The refund table cannot be read.'));
-        $this->refunds->shouldReceive('paymentNotCounted')->never();
+        $this->refunds->shouldReceive('paymentOnHeldOrder')->never();
         $this->stateHandler->shouldReceive('paid')->never();
 
         $this->assertNull($this->service()->applyState($this->transaction('open'), self::settled(), $this->context, arrivedNow: true));

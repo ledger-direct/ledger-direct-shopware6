@@ -225,13 +225,13 @@ class RefundFacade
     }
 
     /**
-     * A payment arrived that would have settled the order, and the refund
-     * kept it from being set to paid. Told once per payment: the caller
-     * knows that the payment is new.
+     * A payment arrived on an order transaction this refund holds, whether
+     * it would have settled the order or not. Told once per payment: the
+     * caller knows that the payment is new.
      */
-    public function paymentNotCounted(Refund $holding, string $hash): void
+    public function paymentOnHeldOrder(Refund $holding, string $hash): void
     {
-        $this->notifier->paymentNotCounted($holding, $hash);
+        $this->notifier->paymentOnHeldOrder($holding, $hash);
     }
 
     /** The refund with this id, on whichever chain it is. */

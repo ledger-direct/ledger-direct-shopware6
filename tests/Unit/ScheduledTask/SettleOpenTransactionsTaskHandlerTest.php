@@ -103,7 +103,7 @@ class SettleOpenTransactionsTaskHandlerTest extends TestCase
         );
         $this->refunds->shouldReceive('holding')->with('tx-held', Mockery::any())->andReturn($refund);
         $this->refunds->shouldReceive('holding')->with('tx-free', Mockery::any())->andReturn(null);
-        $this->refunds->shouldReceive('paymentNotCounted')->once()->with($refund, 'HASH');
+        $this->refunds->shouldReceive('paymentOnHeldOrder')->once()->with($refund, 'HASH');
 
         $this->stateHandler->shouldReceive('paid')->once()->with('tx-free', Mockery::any());
         $this->orderTransactionService->shouldReceive('getOrderTransactionById')->andReturn($this->transaction('tx-free', 'paid'));

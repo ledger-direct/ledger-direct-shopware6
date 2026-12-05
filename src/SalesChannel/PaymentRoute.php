@@ -93,11 +93,12 @@ class PaymentRoute
      *
      * While a refund of the order's money holds the transaction
      * (RefundFacade::holding()), the answer is `redirect` as well, after the
-     * sync: what arrives is still stored and shown to the merchant. The
-     * fields are then those of the quote alone, `waiting` or `expired`,
-     * without what arrived. The sum would count money that went back, and a
-     * page shows "paid" for `settled` before it follows `redirect`; with a
-     * refund on the order neither is true. Where to: PaymentRedirect::onHold().
+     * sync: what arrives is still stored and shown to the merchant. Where
+     * to: PaymentRedirect::onHold(). And whatever the answer is about (the
+     * current transaction, open or closed, or the record a replaced attempt
+     * is answered from), its fields are those of the quote alone, `waiting`
+     * or `expired`, without what arrived, for as long as a refund holds that
+     * transaction: see statusOf().
      *
      * Guarded by the order's deepLinkCode or the session customer, not by
      * _loginRequired — see OrderAccessGuard. 403 for anything else, without
@@ -132,27 +133,48 @@ class PaymentRoute
         /** @var \Hardcastle\LedgerDirect\Core\Payment\PaymentIntent $intent the record just checked, or as the sync left it */
         $intent = $this->orderTransactionService->readPaymentIntent($orderTransaction);
 
-        if ($this->paymentState->isOpen($orderTransaction) && $this->refunds->holdOn($orderTransaction->getId(), $intent) !== null) {
-            return new PaymentRouteResponse(new ArrayStruct(
-                PaymentStatus::fromIntent(self::quoteAlone($intent), $this->settlementPolicy)->toArray()
-                + ['redirect' => $this->paymentRedirect->onHold($order)]
-            ));
+        [$payload, $held] = $this->statusOf($orderTransaction, $intent);
+
+        if (!$this->paymentState->isOpen($orderTransaction)) {
+            $payload['redirect'] = $this->paymentRedirect->target($order, $request->get('returnUrl'));
+        } elseif ($held) {
+            $payload['redirect'] = $this->paymentRedirect->onHold($order);
+        }
+
+        return new PaymentRouteResponse(new ArrayStruct($payload));
+    }
+
+    /**
+     * The status fields of an order transaction's payment record, and
+     * whether a refund of the order's money holds the transaction.
+     *
+     * The contract's seven fields and, once a payment is on record, its
+     * hash: the success view shows it with the explorer link, and a front
+     * end's order page can, too.
+     *
+     * While a refund holds the transaction the fields are those of the quote
+     * alone, and there is no hash. The core does not subtract refunds, so
+     * the sum on the record still counts money that went back, and `settled`
+     * would say "paid" of an order that is being paid back: a page shows
+     * that word and the sum before it follows `redirect`. This holds for
+     * every answer made from the record, also the one for a transaction
+     * that is closed and the one for a replaced attempt.
+     *
+     * @return array{0: array<string, mixed>, 1: bool}
+     */
+    private function statusOf(OrderTransactionEntity $orderTransaction, PaymentIntent $intent): array
+    {
+        if ($this->refunds->holdOn($orderTransaction->getId(), $intent) !== null) {
+            return [PaymentStatus::fromIntent(self::quoteAlone($intent), $this->settlementPolicy)->toArray(), true];
         }
 
         $payload = PaymentStatus::fromIntent($intent, $this->settlementPolicy)->toArray();
 
-        // The platform's additions to the contract. The hash of the payment on
-        // record, once there is one: the success view shows it with the
-        // explorer link, and a front end's order page can, too.
         if ($intent->hash !== null) {
             $payload['hash'] = $intent->hash;
         }
 
-        if (!$this->paymentState->isOpen($orderTransaction)) {
-            $payload['redirect'] = $this->paymentRedirect->target($order, $request->get('returnUrl'));
-        }
-
-        return new PaymentRouteResponse(new ArrayStruct($payload));
+        return [$payload, false];
     }
 
     /**
@@ -334,11 +356,8 @@ class PaymentRoute
         /** @var PaymentIntent $intent */
         $intent = $this->orderTransactionService->readPaymentIntent($quoted);
 
-        $payload = PaymentStatus::fromIntent($intent, $this->settlementPolicy)->toArray();
-
-        if ($intent->hash !== null) {
-            $payload['hash'] = $intent->hash;
-        }
+        // "Paid" only when the order is: not while a refund holds the transaction the record is on.
+        [$payload] = $this->statusOf($quoted, $intent);
 
         $payload['redirect'] = $attempt->currentIsQuoted()
             ? $this->paymentRedirect->paymentPage($order)

@@ -98,7 +98,7 @@ class PaymentRouteRefundHoldTest extends TestCase
         $this->givenOrder($transaction);
         $this->orderTransactionService->shouldReceive('syncOrderTransaction')->once()->andReturn($settledBySum);
         $this->holds($hold);
-        $this->refunds->shouldReceive('paymentNotCounted')->once()->with(Mockery::type(Refund::class), 'SECOND');
+        $this->refunds->shouldReceive('paymentOnHeldOrder')->once()->with(Mockery::type(Refund::class), 'SECOND');
 
         $payload = $this->check();
 
@@ -163,22 +163,62 @@ class PaymentRouteRefundHoldTest extends TestCase
     }
 
     /**
-     * Once the transaction is closed (the refund was booked, or the merchant
-     * closed it), the answer is the one a closed transaction always got, and
-     * the refund table is not asked.
+     * The refund was booked and the transaction is "refunded": a page that
+     * is still open is sent to the order, as for every closed transaction,
+     * and not with "paid" and the sum of an order that was paid back.
      */
-    public function testAClosedTransactionIsAnsweredAsAlwaysAndNoRefundIsLookedFor(): void
+    public function testAClosedTransactionWithARefundIsSentToTheOrderWithoutBeingCalledPaid(): void
     {
         $paid = $this->xrpQuote()->withFulfillment('FIRST', 40.0, 'CTID');
         $this->givenOrder($this->transaction('refunded', $paid));
         $this->orderTransactionService->shouldReceive('syncOrderTransaction')->never();
-        $this->refunds->shouldReceive('holdOn')->never();
-        $this->refunds->shouldReceive('holding')->never();
+        $this->holds(RefundFacade::HOLD_EXECUTED);
+
+        $payload = $this->check();
+
+        $this->assertSame('waiting', $payload['state']);
+        $this->assertNull($payload['amount_paid']);
+        $this->assertArrayNotHasKey('hash', $payload);
+        $this->assertSame('frontend.account.order.single.page?deepLinkCode=the-code', $payload['redirect'], 'the order page, not the notice: nothing waits any more');
+    }
+
+    /** A closed transaction without a refund is answered as it always was. */
+    public function testAClosedTransactionWithoutARefundIsAnsweredAsAlways(): void
+    {
+        $paid = $this->xrpQuote()->withFulfillment('FIRST', 40.0, 'CTID');
+        $this->givenOrder($this->transaction('paid', $paid));
+        $this->orderTransactionService->shouldReceive('syncOrderTransaction')->never();
+        $this->holds(null);
 
         $payload = $this->check();
 
         $this->assertSame('settled', $payload['state']);
+        $this->assertSame('FIRST', $payload['hash']);
         $this->assertSame('frontend.account.order.single.page?deepLinkCode=the-code', $payload['redirect']);
+    }
+
+    /**
+     * A tab of a replaced attempt is answered from the current attempt's
+     * record. When a refund holds that one, the old tab is not told "paid"
+     * either before it is sent on.
+     */
+    public function testAReplacedAttemptsPageIsNotToldPaidOfAnAttemptARefundHolds(): void
+    {
+        $settledBySum = $this->xrpQuote()->withFulfillment('SECOND', 40.0, 'CTID');
+        $this->givenOrder($this->transaction('paid_partially', $settledBySum));
+        $this->orderTransactionService->shouldReceive('syncOrderTransaction')->never();
+        $this->holds(RefundFacade::HOLD_OPEN);
+
+        $payload = $this->route()->check(
+            self::ORDER_ID,
+            new Request(['deepLinkCode' => 'the-code', 'orderTransactionId' => 'a-replaced-attempt']),
+            $this->salesChannelContext()
+        )->getObject()->getVars();
+
+        $this->assertSame('waiting', $payload['state']);
+        $this->assertNull($payload['amount_paid']);
+        $this->assertArrayNotHasKey('hash', $payload);
+        $this->assertSame('frontend.checkout.ledger-direct.payment?orderId=order-id&deepLinkCode=the-code', $payload['redirect']);
     }
 
     /** Without a refund on the order nothing changes: the answer carries what arrived and no redirect. */
