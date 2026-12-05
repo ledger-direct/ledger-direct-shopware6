@@ -28,6 +28,7 @@ use Shopware\Core\Checkout\Order\Aggregate\OrderTransaction\OrderTransactionEnti
 use Shopware\Core\Checkout\Order\Aggregate\OrderTransaction\OrderTransactionStateHandler;
 use Shopware\Core\Framework\Context;
 use Shopware\Core\Framework\Test\TestCaseBase\IntegrationTestBehaviour;
+use Shopware\Core\Framework\Test\TestCaseBase\SalesChannelApiTestBehaviour;
 use Shopware\Core\Framework\Uuid\Uuid;
 use Shopware\Core\System\StateMachine\StateMachineRegistry;
 use Shopware\Core\Test\Integration\Traits\OrderFixture;
@@ -48,6 +49,7 @@ class RefundBookingTest extends TestCase
 {
     use IntegrationTestBehaviour;
     use OrderFixture;
+    use SalesChannelApiTestBehaviour;
     use StorefrontControllerTestBehaviour;
 
     private const MERCHANT = 'rHKho3gASqL4SQYjnrrKdAoq2a3vyyLLKL';
@@ -278,6 +280,36 @@ class RefundBookingTest extends TestCase
         $this->assertStringContainsString('data-ld-page="true"', $open);
         $this->assertStringContainsString(self::MERCHANT, $open);
         $this->assertStringNotContainsString('data-ld-refund-notice', $open);
+    }
+
+    /**
+     * The same for a front end of its own, over the Store API as the shop
+     * serves it: no payment instructions, 409 with a code of its own and
+     * whether the refund is still open, and a status that sends it away
+     * without a sum.
+     */
+    public function testTheStoreApiRefusesAQuoteAndSendsAPollAwayWhileARefundHoldsTheOrder(): void
+    {
+        [$orderId, $orderTransactionId, , $deepLinkCode] = $this->givenOrder('paid_partially');
+        $first = $this->paid('16000000');
+        $this->refund($orderTransactionId, $first, ['amount' => null, 'everything' => true]);
+        $this->getContainer()->get(SyncThrottle::class)->markSynced('testnet', self::MERCHANT);
+        $browser = $this->getSalesChannelBrowser();
+
+        $browser->request('GET', '/store-api/ledger-direct/payment/quote/' . $orderId, ['deepLinkCode' => $deepLinkCode]);
+        $refused = json_decode((string) $browser->getResponse()->getContent(), true);
+
+        $this->assertSame(409, $browser->getResponse()->getStatusCode(), (string) $browser->getResponse()->getContent());
+        $this->assertSame('LEDGER_DIRECT__REFUND_IN_PROGRESS', $refused['errors'][0]['code']);
+        $this->assertSame(['state' => 'open'], $refused['errors'][0]['meta']['parameters']);
+
+        $browser->request('GET', '/store-api/ledger-direct/payment/check/' . $orderId, ['deepLinkCode' => $deepLinkCode]);
+        $status = json_decode((string) $browser->getResponse()->getContent(), true);
+
+        $this->assertSame(200, $browser->getResponse()->getStatusCode(), (string) $browser->getResponse()->getContent());
+        $this->assertSame('waiting', $status['state']);
+        $this->assertNull($status['amount_paid']);
+        $this->assertStringContainsString('/ledger-direct/payment/' . $orderId, $status['redirect']);
     }
 
     /* ---------- the world of these tests ---------- */

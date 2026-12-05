@@ -275,7 +275,7 @@ class RefundNotifierTest extends TestCase
         });
         $hash = str_repeat('E', 64);
 
-        (new RefundNotifier($notifications, $this->orderTransactions('10042'), $this->logger))->paymentNotCounted($this->refund(), $hash);
+        (new RefundNotifier($notifications, $this->orderTransactions('10042'), $this->logger))->paymentOnHeldOrder($this->refund(), $hash);
 
         $this->assertCount(1, $written);
         $this->assertSame('warning', $written[0]['status']);
@@ -300,8 +300,8 @@ class RefundNotifierTest extends TestCase
         });
         $notifier = new RefundNotifier($notifications, $this->orderTransactions(str_repeat('<', 64)), $this->logger);
 
-        $notifier->paymentNotCounted($this->refund(), str_repeat('E', 64));
-        (new RefundNotifier($notifications, $this->orderTransactions(null), $this->logger))->paymentNotCounted($this->refund(), str_repeat('E', 64));
+        $notifier->paymentOnHeldOrder($this->refund(), str_repeat('E', 64));
+        (new RefundNotifier($notifications, $this->orderTransactions(null), $this->logger))->paymentOnHeldOrder($this->refund(), str_repeat('E', 64));
 
         $this->assertLessThanOrEqual(255, mb_strlen($written[0]['message']));
         $this->assertStringContainsString(' for order ' . str_repeat('&lt;', 5) . '…, which', $written[0]['message'], 'cut to what is stored, and written as text');

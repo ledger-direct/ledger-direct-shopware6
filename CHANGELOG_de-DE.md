@@ -21,8 +21,9 @@
   bezahlt oder zurückgezogen wurde, und meldet im Admin, was sie findet.
 - Solange eine Erstattung des Bestellwerts offen oder ausgezahlt ist, setzt eine spätere Zahlung die
   Bestellung nicht mehr von selbst auf „bezahlt“: Die Summe, mit der sie beglichen wäre, zählt das
-  zurückgegangene Geld noch mit. Wer Bestellungen lesen darf, bekommt eine Benachrichtigung, und Sie
-  entscheiden. Die Bezahlseite zeigt in dieser Zeit statt der Zahlungsaufforderung einen Hinweis
+  zurückgegangene Geld noch mit. Wer Bestellungen lesen darf, bekommt zu jeder Zahlung, die in dieser
+  Zeit eingeht, eine Benachrichtigung, und Sie entscheiden. Die Bezahlseite zeigt dann statt der
+  Zahlungsaufforderung einen Hinweis
   („Für diese Bestellung wird eine Erstattung bearbeitet. Bitte nicht erneut zahlen.“). Store-API:
   `quote` und `refresh` antworten mit 409 `LEDGER_DIRECT__REFUND_IN_PROGRESS`, und `check` antwortet
   mit `redirect` und nur dem Angebot, ohne das Eingegangene.

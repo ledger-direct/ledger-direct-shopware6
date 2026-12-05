@@ -29,11 +29,11 @@ use Throwable;
  *   the account the payment came from goes where a user of the shop said.
  *   Whoever may change orders may enter one, so everybody who may change
  *   orders is told who did, for which order and where to.
- * - **A payment the shop did not count:** while a refund of an order's money
- *   is open or executed, a payment that would settle the order does not set
- *   it to paid, because the sum it settles with still contains the refunded
- *   money. The merchant decides what the payment is, so everybody who may
- *   read orders is told that it arrived.
+ * - **A payment on an order with a refund:** while a refund of an order's
+ *   money is open or executed, no payment sets the order to paid, because
+ *   the sum it would settle with still contains the refunded money. The
+ *   merchant decides what a payment is that arrives in that time, so
+ *   everybody who may read orders is told of each one.
  *
  * The row is written to the `notification` entity directly: the service in
  * front of it lives in another namespace in Shopware 6.6 than in 6.7 and is
@@ -67,7 +67,7 @@ class RefundNotifier
     /**
      * With these two, the longest message is 251 characters (a finding),
      * 248 (an entered destination with a tag of ten digits) or 231 (a
-     * payment that was not counted).
+     * payment on an order with a refund).
      */
     private const MAX_ORDER_NUMBER_LENGTH = 24;
     private const MAX_USER_NAME_LENGTH = 64;
@@ -103,14 +103,14 @@ class RefundNotifier
     }
 
     /**
-     * A payment arrived that would have settled the order, and the order was
-     * not set to paid because of this refund.
+     * A payment arrived on an order this refund holds. The order was not set
+     * to paid by it, whether the payment would have settled it or not.
      *
      * @param string $hash the newest transaction that paid towards the order
      */
-    public function paymentNotCounted(Refund $refund, string $hash): void
+    public function paymentOnHeldOrder(Refund $refund, string $hash): void
     {
-        $this->logger->warning('LedgerDirect: payment on an order with a refund, the order was not set to paid', [
+        $this->logger->warning('LedgerDirect: payment on an order with a refund, the order is not set to paid by itself', [
             'refund' => $refund->id,
             'chain' => $refund->chain,
             'network' => $refund->network,
