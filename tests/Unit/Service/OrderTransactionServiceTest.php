@@ -83,6 +83,55 @@ class OrderTransactionServiceTest extends TestCase
         Mockery::close();
     }
 
+    /**
+     * The payment record is written under its own key and nothing else is
+     * sent: Shopware sets the keys it is given and keeps the others as they
+     * are stored. The entity was loaded before the ledger was asked; what
+     * else it carries (the copy of the refunds) may be older than what is
+     * stored by now and must not be written back.
+     */
+    public function testOnlyThePaymentRecordsOwnKeyIsWritten(): void
+    {
+        $this->transactionRepository->shouldReceive('nextDestinationTagSequence')->once()->andReturn(0);
+
+        $paymentMethod = Mockery::mock(PaymentMethodEntity::class);
+        $paymentMethod->shouldReceive('getId')->andReturn(PaymentMethodInstaller::XRP_PAYMENT_ID);
+        $orderTransaction = new OrderTransactionEntity();
+        $orderTransaction->setId(self::TX_ID);
+        $orderTransaction->setPaymentMethod($paymentMethod);
+        $orderTransaction->setCustomFields([
+            OrderTransactionService::REFUNDS_CUSTOM_FIELDS_KEY => ['an-older-copy' => ['hash' => 'OLD']],
+            'another_plugins_field' => 'kept',
+        ]);
+        $this->expectUpsertCapturing($written);
+
+        $this->createService()->prepareOrderTransaction($this->givenOrder(), $orderTransaction, $this->context);
+
+        $this->assertSame([self::TX_ID], array_column($written, 'id'));
+        $this->assertSame([OrderTransactionService::CUSTOM_FIELDS_KEY], array_keys($written[0]['customFields']));
+        $this->assertSame(
+            [OrderTransactionService::CUSTOM_FIELDS_KEY, OrderTransactionService::REFUNDS_CUSTOM_FIELDS_KEY, 'another_plugins_field'],
+            array_keys((array) $orderTransaction->getCustomFields()),
+            'the entity in hand has the new record and still what it was loaded with'
+        );
+    }
+
+    /** The copy of the refunds is written the same way: its own key, and the payment record beside it is not sent. */
+    public function testTheCopyOfTheRefundsIsWrittenUnderItsOwnKeyAlone(): void
+    {
+        $orderTransaction = new OrderTransactionEntity();
+        $orderTransaction->setId(self::TX_ID);
+        $orderTransaction->setCustomFields([OrderTransactionService::CUSTOM_FIELDS_KEY => ['schema_version' => 1]]);
+        $copy = ['a-refund' => ['hash' => 'EXECUTION', 'amount' => '10', 'currency' => 'XRP', 'issuer' => null, 'purpose' => 'order_refund', 'executed_at' => '2026-12-05T10:00:00+00:00']];
+        $this->expectUpsertCapturing($written);
+
+        $this->createService()->persistRefundCopy($orderTransaction, $copy, $this->context);
+
+        $this->assertSame([['id' => self::TX_ID, 'customFields' => [OrderTransactionService::REFUNDS_CUSTOM_FIELDS_KEY => $copy]]], $written);
+        $this->assertSame($copy, $orderTransaction->getCustomFields()[OrderTransactionService::REFUNDS_CUSTOM_FIELDS_KEY]);
+        $this->assertSame(['schema_version' => 1], $orderTransaction->getCustomFields()[OrderTransactionService::CUSTOM_FIELDS_KEY]);
+    }
+
     public function testPrepareStoresAQuoteOnTheOrderTransaction(): void
     {
         $this->transactionRepository->shouldReceive('nextDestinationTagSequence')->once()->andReturn(0);

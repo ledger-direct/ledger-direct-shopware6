@@ -152,6 +152,41 @@ class PaymentRedirectTest extends TestCase
         $this->assertSame('https://frontend.example/pay/order-id?code=the-code&return=', $redirect->paymentPage($this->order()));
     }
 
+    /**
+     * Where a page goes that still asks for a payment while a refund holds
+     * the order: the storefront's payment page, which shows the notice then.
+     */
+    public function testAnOrderHeldByARefundGoesToThePaymentPage(): void
+    {
+        /** @var RouterInterface&Mockery\MockInterface $router */
+        $router = Mockery::mock(RouterInterface::class);
+        $router->shouldReceive('generate')
+            ->once()
+            ->with('frontend.checkout.ledger-direct.payment', ['orderId' => 'order-id', 'deepLinkCode' => 'the-code'], UrlGeneratorInterface::ABSOLUTE_URL)
+            ->andReturn('https://shop.example/ledger-direct/payment/order-id?deepLinkCode=the-code');
+        $redirect = new PaymentRedirect($router, new HeadlessTargets(ConfigurationServiceMock::createInstance([])));
+
+        $this->assertSame('https://shop.example/ledger-direct/payment/order-id?deepLinkCode=the-code', $redirect->onHold($this->order()));
+    }
+
+    /**
+     * An external front end's payment page asks for a quote, is refused
+     * while the refund holds, polls, and would be sent to its payment page
+     * again. It goes to its order page; without one, to the storefront's.
+     */
+    public function testWithAnExternalFrontEndAnOrderHeldByARefundGoesToTheOrderPage(): void
+    {
+        $paymentPage = ['LedgerDirect.config.headlessPaymentPageUrl' => 'https://frontend.example/pay/{orderId}?code={deepLinkCode}&return={returnUrl}'];
+
+        $this->assertSame(
+            'https://frontend.example/order/order-id?code=the-code',
+            $this->redirect($paymentPage + ['LedgerDirect.config.headlessOrderPageUrl' => 'https://frontend.example/order/{orderId}?code={deepLinkCode}'])->onHold($this->order())
+        );
+
+        $this->expectOrderPage();
+        $this->assertSame('https://shop.example/account/order/the-code', $this->redirect($paymentPage)->onHold($this->order()));
+    }
+
     private function expectOrderPage(): void
     {
         $this->router->shouldReceive('generate')

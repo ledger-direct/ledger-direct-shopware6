@@ -17,6 +17,7 @@ use Hardcastle\LedgerDirect\Service\OrderTransactionService;
 use Hardcastle\LedgerDirect\Service\PaymentAttempt;
 use Hardcastle\LedgerDirect\Service\PaymentRedirect;
 use Hardcastle\LedgerDirect\Service\PaymentStateService;
+use Hardcastle\LedgerDirect\Service\RefundFacade;
 use Shopware\Core\Checkout\Cart\CartException;
 use Shopware\Core\Checkout\Order\Aggregate\OrderTransaction\OrderTransactionEntity;
 use Shopware\Core\Checkout\Order\OrderEntity;
@@ -55,6 +56,8 @@ class XrplPaymentController extends StorefrontController
 
     private PageLogo $pageLogo;
 
+    private RefundFacade $refunds;
+
     public function __construct(
         OrderTransactionService $orderTransactionService,
         PaymentRoute $paymentRoute,
@@ -63,7 +66,8 @@ class XrplPaymentController extends StorefrontController
         PaymentStateService $paymentState,
         PaymentRedirect $paymentRedirect,
         PaymentPageView $paymentPageView,
-        PageLogo $pageLogo
+        PageLogo $pageLogo,
+        RefundFacade $refunds
     ) {
         $this->orderTransactionService = $orderTransactionService;
         $this->paymentRoute = $paymentRoute;
@@ -73,6 +77,7 @@ class XrplPaymentController extends StorefrontController
         $this->paymentRedirect = $paymentRedirect;
         $this->paymentPageView = $paymentPageView;
         $this->pageLogo = $pageLogo;
+        $this->refunds = $refunds;
     }
 
     /**
@@ -85,6 +90,14 @@ class XrplPaymentController extends StorefrontController
      * one Shopware handed to pay(), not about its oldest: after the customer
      * changed the payment method, the first attempt is cancelled and the page
      * of the new one must be reachable.
+     *
+     * While a refund of the order's money is open or executed
+     * (RefundFacade::holding()), the page shows a notice instead of the
+     * payment request: the amount still to send would be the rest of a sum
+     * that counts money which goes back. Decided on the refund, not on the
+     * transaction's state, which does not always follow a refund. The ledger
+     * is synced all the same, so a payment that arrives is stored and shown
+     * to the merchant.
      */
     #[Route(path: '/ledger-direct/payment/{orderId}', name: 'frontend.checkout.ledger-direct.payment', methods: ['GET', 'POST'], options: ['seo' => 'false'])]
     public function payment(SalesChannelContext $context, string $orderId, Request $request): Response
@@ -226,6 +239,11 @@ class XrplPaymentController extends StorefrontController
             return $backToPaymentPage;
         }
 
+        // A tab from before the refund can still send the button: no new quote while a refund holds the order.
+        if ($this->refunds->holdOn($orderTransaction->getId(), $intent) !== null) {
+            return $backToPaymentPage;
+        }
+
         try {
             $this->orderTransactionService->prepareOrderTransaction($order, $orderTransaction, $context->getContext());
         } catch (PriceUnavailableException) {
@@ -255,10 +273,47 @@ class XrplPaymentController extends StorefrontController
             return $this->redirectToRoute('frontend.checkout.cart.page');
         }
 
+        $hold = $this->refunds->holdOn($orderTransaction->getId(), $intent);
+
+        if ($hold !== null) {
+            return $this->renderStorefront(
+                '@Storefront/storefront/ledger-direct/refund-notice.html.twig',
+                $this->refundNoticeParameters($order, $orderTransaction, $intent, $hold, $context)
+            );
+        }
+
         return $this->renderStorefront(
             '@Storefront/storefront/ledger-direct/payment.html.twig',
             $this->paymentPageParameters($order, $orderTransaction, $intent, $returnUrl, $context)
         );
+    }
+
+    /**
+     * What the notice names: the shop, the order and which of the two
+     * sentences applies. No address, no tag, no amount and no payment
+     * request: nothing on that view can be paid.
+     *
+     * @return array<string, mixed>
+     */
+    private function refundNoticeParameters(
+        OrderEntity $order,
+        OrderTransactionEntity $orderTransaction,
+        PaymentIntent $intent,
+        string $hold,
+        SalesChannelContext $context,
+    ): array {
+        $values = $this->paymentPageView->values($order, $orderTransaction, $intent, $context);
+
+        return [
+            'hold' => $hold,
+            'chain' => $values['chain'],
+            'network' => $values['network'],
+            'shopName' => $values['shopName'],
+            'accentColor' => $values['accentColor'],
+            'orderNumber' => $values['orderNumber'],
+            'logo' => $this->pageLogo->forShop((string) $values['shopName'], $context->getContext()),
+            'deepLinkCode' => (string) $order->getDeepLinkCode(),
+        ];
     }
 
     /**

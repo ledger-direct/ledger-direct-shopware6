@@ -480,9 +480,10 @@ class PaymentRouteCurrentTransactionTest extends TestCase
             $this->orderTransactionService,
             new OrderAccessGuard($this->orderTransactionService),
             $settlementPolicy,
-            new PaymentStateService($this->stateHandler, $this->orderTransactionService, $settlementPolicy, new NullLogger()),
+            new PaymentStateService($this->stateHandler, $this->orderTransactionService, $settlementPolicy, new NullLogger(), \Hardcastle\LedgerDirect\Tests\Mock\RefundStack::none()),
             new PaymentRedirect($router, new HeadlessTargets(ConfigurationServiceMock::createInstance($this->configuration))),
-            new PaymentPageView($settlementPolicy, ConfigurationServiceMock::createInstance([]))
+            new PaymentPageView($settlementPolicy, ConfigurationServiceMock::createInstance([])),
+            \Hardcastle\LedgerDirect\Tests\Mock\RefundStack::none()
         );
     }
 
