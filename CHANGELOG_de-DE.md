@@ -1,3 +1,11 @@
+# Unreleased
+- Als Vorbereitung für Erstattungen legt das Update zwei Tabellen an, `ledger_direct_xrpl_refund` und
+  `ledger_direct_xahau_refund`. Noch schreibt nichts hinein, und im Shop ändert sich nichts. Sie bleiben
+  bei einer Deinstallation erhalten, wie der Zähler der Destination Tags: Die Zeile einer Erstattung hält
+  fest, was nirgends auf dem Ledger steht (zu welcher Bestellung eine Zahlung gehörte, wer bestätigt hat,
+  wohin das Geld zurückgeht, ob die Erstattung verbucht ist), und ohne sie ließe sich eine Zahlung ein
+  zweites Mal vollständig erstatten.
+
 # 1.12.1
 - Shop zum Ausprobieren (`dev/try`): RLUSD und USDC werden einzeln eingeschaltet. Solange ein
   Herausgeber im Testnet fehlt, wie eine Zeit lang nach einem Testnet-Reset, bietet der Shop den
