@@ -59,6 +59,156 @@
                 "issuer_frozen": "{asset} wird an der Kasse nicht angeboten: Der Herausgeber {issuer} hat alle Trustlines eingefroren.",
                 "not_checked": "Der Ledger war gerade nicht erreichbar ({error}). Bis dahin werden keine Tokens angeboten, {native} schon."
             }
+        },
+        "refund": {
+            "payBack": "Zurückzahlen",
+            "unreadable": "Die Erstattungen dieser Transaktion konnten nicht gelesen werden. Bis das geklärt ist, lässt sich daraus nichts zurückzahlen.",
+            "sums": {
+                "refunded": "Zurückgezahlt",
+                "pending": "Angefragt",
+                "refundable": "Noch erstattbar"
+            },
+            "purpose": {
+                "order_refund": "Erstattung der Bestellung",
+                "surplus_return": "Rückgabe einer Überzahlung",
+                "wrong_asset_return": "Rückgabe eines falschen Tokens"
+            },
+            "status": {
+                "awaiting_execution": "Wartet auf Zahlung",
+                "executed": "Zurückgezahlt",
+                "cancelled": "Zurückgezogen"
+            },
+            "deviation": {
+                "other_account": "Von einem anderen Konto als dem Empfangskonto gezahlt.",
+                "amount": "Es wurde ein anderer Betrag gezahlt als angefragt.",
+                "after_cancel": "Gezahlt, nachdem die Erstattung zurückgezogen war."
+            },
+            "finding": {
+                "destination_mismatch": "Eine Zahlung mit der Referenz dieser Erstattung ging an ein anderes Konto:",
+                "tag_mismatch": "Eine Zahlung ging ohne den richtigen Destination Tag an das Ziel:",
+                "amount_mismatch": "Für diese Erstattung wurde ein anderer Betrag gezahlt:",
+                "duplicate": "Diese Erstattung wurde ein zweites Mal gezahlt:",
+                "after_cancel": "Es wurde gezahlt, nachdem diese Erstattung zurückgezogen war:",
+                "paid_before": "An dieses Ziel wurde schon gezahlt, bevor es die Erstattung gab:",
+                "unreadable": "Eine Transaktion des zahlenden Kontos an dieses Ziel konnte nicht gelesen werden:",
+                "failed_attempt": "Der Ledger hat eine Zahlung für diese Erstattung abgelehnt ({result}):",
+                "unknown": "Eine Transaktion betrifft diese Erstattung ({code}):"
+            },
+            "cancel": {
+                "executed": "Nicht zurückgezogen: Die Erstattung wurde inzwischen gezahlt.",
+                "not_verified": "Nicht zurückgezogen: Der Ledger konnte nicht zu Ende gelesen werden, also weiß niemand, ob die Erstattung gezahlt wurde. Versuchen Sie es gleich noch einmal.",
+                "conflict": "Die Erstattung hat sich beim Zurückziehen geändert. Versuchen Sie es noch einmal."
+            },
+            "request": {
+                "createdBy": "Angelegt von {user} am {date}",
+                "reason": "Grund",
+                "destinationEntered": "Das Ziel wurde von {user} am {date} eingetragen. Es stammt nicht aus der Zahlung.",
+                "withoutTagConfirmed": "Ohne Destination Tag, vom selben Benutzer bestätigt.",
+                "how": "Scannen Sie den Code mit der Wallet des zahlenden Kontos oder öffnen Sie den Link dort, und signieren Sie die Zahlung. Der Shop sendet selbst nichts.",
+                "qrLabel": "Zahlungsanfrage der Erstattung",
+                "payingAccount": "Zahlen von",
+                "destination": "Ziel",
+                "destinationTag": "Destination Tag",
+                "noTag": "keiner",
+                "amount": "Betrag",
+                "copy": "Kopieren",
+                "copied": "Kopiert",
+                "copyLink": "Link kopieren",
+                "check": "Nach der Zahlung sehen",
+                "watching": "Sieht nach der Zahlung …",
+                "ledgerUnreachable": "Der Ledger konnte nicht zu Ende gelesen werden. Die Erstattung kann gezahlt sein, ohne dass es hier schon steht.",
+                "delivered": "Angekommen",
+                "executedAt": "Gezahlt am",
+                "deviations": "Weicht von der Anfrage ab",
+                "stateUnchanged": "Der Zahlungsstatus der Bestellung wurde durch diese Erstattung nicht geändert ({note}).",
+                "booked": "An der Bestellung vermerkt. Laden Sie die Seite neu, um den aktuellen Zahlungsstatus der Bestellung zu sehen.",
+                "failed": "Die Anfrage ist fehlgeschlagen. Versuchen Sie es noch einmal.",
+                "attachLabel": "Anders gezahlt? Nennen Sie die Transaktion",
+                "attachPlaceholder": "Hash der Transaktion",
+                "attach": "Zuordnen",
+                "cancel": "Erstattung zurückziehen",
+                "cancelQuestion": "Diese Erstattung zurückziehen? Vorher wird der Ledger gelesen.",
+                "cancelConfirm": "Zurückziehen",
+                "cancelKeep": "Behalten"
+            },
+            "dialog": {
+                "title": "Zahlung zurückzahlen",
+                "payment": "{amount} {asset} eingegangen von",
+                "noSending": "Der Shop sendet nichts. Sie bekommen eine Zahlungsanfrage, die Sie in der Wallet Ihres Empfangskontos signieren.",
+                "purpose": "Was zurückgezahlt wird",
+                "upTo": "bis zu {amount} {asset}",
+                "amount": "Wie viel",
+                "everything": "Alles, was noch zurückgehen kann",
+                "inAsset": "Als Betrag in {asset}",
+                "inCurrency": "In {currency}, umgerechnet zum Kurs der Bestellung",
+                "reason": "Grund (optional, intern)",
+                "previewTitle": "Was angelegt würde",
+                "sourceTag": "Source Tag der Zahlung",
+                "sourceTagHint": "(nur ein Hinweis; er wird nicht als Destination Tag verwendet)",
+                "choiceQuestion": "Hat der Kunde aus einer eigenen Wallet gezahlt?",
+                "choiceWhy": "Diese Erstattung hat keinen Destination Tag. Bei einer Börse käme das Geld an und gehörte niemandem. Ihre Antwort wird mit Ihrem Namen festgehalten.",
+                "choiceConfirmed": "Ja, der Kunde hat bestätigt, dass es seine eigene Wallet ist",
+                "choiceUnknown": "Das weiß ich nicht",
+                "askTheCustomer": "Dann fragen Sie den Kunden nach einer Adresse und einem Destination Tag für die Rückzahlung. Jetzt wird keine Erstattung angelegt.",
+                "failed": "Die Anfrage ist fehlgeschlagen. Versuchen Sie es noch einmal.",
+                "close": "Schließen",
+                "check": "Prüfen",
+                "create": "Zahlungsanfrage anlegen"
+            },
+            "notice": {
+                "unknown": "Die Anfrage wurde nicht angenommen ({code}).",
+                "source_not_found": "Die Zahlung wurde auf dem Ledger nicht gefunden.",
+                "purpose_not_allowed": "Diese Zahlung lässt sich für diesen Zweck nicht zurückzahlen.",
+                "amount_invalid": "Der Betrag ist nicht lesbar. Verwenden Sie Ziffern und einen Punkt als Dezimaltrenner, mit höchstens so vielen Nachkommastellen, wie das Asset hat.",
+                "amount_exceeds_refundable": "Der Betrag ist höher als das, was von dieser Zahlung noch zurückgehen kann ({refundable}).",
+                "amount_exceeds_surplus": "Der Betrag ist höher als die Überzahlung, die noch zurückgegeben werden kann ({surplus}).",
+                "fiat_basis_mismatch": "Der Wert der Bestellung passt nicht mehr zum Angebot, auf das gezahlt wurde. Geben Sie den Betrag stattdessen im Asset ein.",
+                "duplicate_open_refund": "Es gibt schon eine offene Erstattung mit demselben Ziel, Tag und Betrag.",
+                "conflict": "Im selben Moment kam eine weitere Anfrage für diese Zahlung. Prüfen Sie noch einmal.",
+                "ledger_unavailable": "Der Ledger ließ sich gerade nicht befragen ({error}). Versuchen Sie es gleich noch einmal.",
+                "destination_invalid": "Das Ziel ist keine gültige Kontoadresse.",
+                "destination_is_paying_account": "Das Ziel ist Ihr eigenes Empfangskonto.",
+                "destination_is_issuer": "Das Ziel ist der Herausgeber des Tokens.",
+                "tag_required": "Das Zielkonto verlangt einen Destination Tag.",
+                "tag_invalid": {
+                    "default": "Der Destination Tag ist nicht gültig.",
+                    "not_a_tag": "Der Destination Tag ist keine ganze Zahl zwischen 0 und 4294967295.",
+                    "repetition_differs": "Die beiden Eingaben des Destination Tags unterscheiden sich.",
+                    "tag_without_destination": "Es wurde ein Destination Tag ohne Ziel eingegeben."
+                },
+                "sender_may_be_shared": {
+                    "default": "Das Konto, von dem die Zahlung kam, wird womöglich von vielen Kunden geteilt. Keine Erstattung ohne Destination Tag.",
+                    "requires_tag": "Das Konto, von dem die Zahlung kam, verlangt einen Destination Tag: Womöglich teilen es sich viele Kunden, wie bei einer Börse. Ohne Tag käme das Geld dort an und gehörte niemandem. Fragen Sie den Kunden nach einer Adresse und einem Destination Tag.",
+                    "source_unreadable": "Die Zahlung ließ sich nicht vom Ledger lesen, also kann niemand sagen, ob sie von einem geteilten Konto kam. Keine Erstattung ohne Destination Tag.",
+                    "source_tag": "Die Zahlung trug einen Source Tag: Sie kam vermutlich von einem Konto, das sich viele Kunden teilen, wie bei einer Börse. Keine Erstattung ohne Destination Tag. Fragen Sie den Kunden nach einer Adresse und einem Destination Tag."
+                },
+                "confirmation_required": "Ohne Destination Tag braucht die Erstattung Ihre Bestätigung, dass der Kunde aus einer eigenen Wallet gezahlt hat.",
+                "destination_not_activated": "Das Zielkonto gibt es auf dem Ledger nicht.",
+                "destination_deposit_auth": "Das Ziel nimmt Zahlungen nur von Absendern an, die es zugelassen hat. Die Zahlung wird womöglich abgelehnt.",
+                "trustline_missing": "Das Ziel hat keine Trustline für dieses Token; die Zahlung würde abgelehnt.",
+                "trustline_not_authorized": "Der Herausgeber hat die Trustline des Ziels nicht autorisiert; die Zahlung würde abgelehnt.",
+                "trustline_frozen": "Die Trustline des Ziels ist eingefroren. Die Zahlung wird womöglich abgelehnt.",
+                "trustline_full": "Die Trustline des Ziels hat ihr Limit erreicht; die Zahlung würde abgelehnt.",
+                "issuer_frozen": "Der Herausgeber hat das Token eingefroren; die Zahlung würde abgelehnt.",
+                "transfer_fee": "Der Herausgeber erhebt eine Transfergebühr. Eine Wallet, die genau den angefragten Betrag sendet, kann diese Anfrage nicht bezahlen.",
+                "paid_across_assets": "Der Kunde hat über die Börse des Ledgers mit einem anderen Asset gezahlt. Erstattet wird in dem Asset, das der Shop erhalten hat; der Kunde braucht dafür eine Trustline.",
+                "check_tag_in_wallet": "Das Ziel erzwingt den Destination Tag nicht. Prüfen Sie den Tag vor dem Signieren in der Wallet.",
+                "paid_before": "Ihr Konto hat seit der Zahlung, die erstattet wird, schon an dieses Ziel gezahlt. Womöglich wurde von Hand zurückgezahlt: Nennen Sie dann diese Transaktion, statt noch einmal zu zahlen.",
+                "prior_payments_not_checked": "Die Zahlungen Ihres Kontos seitdem ließen sich nicht lesen. Es kann eine frühere Zahlung an dieses Ziel geben.",
+                "refund_not_found": "Die Erstattung gibt es nicht mehr.",
+                "already_executed": "Die Erstattung ist schon gezahlt.",
+                "transaction_not_found": "Der Ledger kennt keine Transaktion mit diesem Hash.",
+                "transaction_not_validated": "Die Transaktion ist noch nicht validiert. Versuchen Sie es gleich noch einmal.",
+                "transaction_failed": "Der Ledger hat diese Transaktion abgelehnt ({result}).",
+                "transaction_mismatch": {
+                    "default": "Diese Transaktion hat diese Erstattung nicht bezahlt.",
+                    "type": "Diese Transaktion ist keine Zahlung.",
+                    "destination": "Diese Transaktion ging nicht an das Ziel der Erstattung.",
+                    "tag": "Diese Transaktion trägt nicht den Destination Tag der Erstattung.",
+                    "asset": "Diese Transaktion ist nicht im Asset der Erstattung."
+                },
+                "transaction_already_assigned": "Diese Transaktion hat schon eine andere Erstattung bezahlt."
+            }
         }
     }
 }

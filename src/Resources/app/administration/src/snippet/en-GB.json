@@ -59,6 +59,156 @@
                 "issuer_frozen": "{asset} is not offered in the checkout: the issuer {issuer} has frozen all its trust lines.",
                 "not_checked": "The ledger could not be asked just now ({error}). Until it can, tokens are not offered; {native} is."
             }
+        },
+        "refund": {
+            "payBack": "Pay back",
+            "unreadable": "The refunds of this transaction could not be read. Nothing can be paid back from it until that is looked into.",
+            "sums": {
+                "refunded": "Paid back",
+                "pending": "Asked for",
+                "refundable": "Can still go back"
+            },
+            "purpose": {
+                "order_refund": "Refund of the order",
+                "surplus_return": "Return of an overpayment",
+                "wrong_asset_return": "Return of a wrong token"
+            },
+            "status": {
+                "awaiting_execution": "Awaiting payment",
+                "executed": "Paid back",
+                "cancelled": "Withdrawn"
+            },
+            "deviation": {
+                "other_account": "Paid from another account than the receiving account.",
+                "amount": "Another amount was paid than was asked for.",
+                "after_cancel": "Paid after the refund had been withdrawn."
+            },
+            "finding": {
+                "destination_mismatch": "A payment with this refund's reference went to another account:",
+                "tag_mismatch": "A payment went to the destination without the right destination tag:",
+                "amount_mismatch": "A payment for this refund was made in another amount:",
+                "duplicate": "This refund was paid a second time:",
+                "after_cancel": "A payment was made after this refund had been withdrawn:",
+                "paid_before": "A payment to this destination was made before the refund existed:",
+                "unreadable": "A transaction of the paying account to this destination could not be read:",
+                "failed_attempt": "The ledger refused a payment for this refund ({result}):",
+                "unknown": "A transaction concerns this refund ({code}):"
+            },
+            "cancel": {
+                "executed": "Not withdrawn: the refund was paid in the meantime.",
+                "not_verified": "Not withdrawn: the ledger could not be read to its end, so nobody knows whether the refund was paid. Try again in a moment.",
+                "conflict": "The refund changed while it was being withdrawn. Try again."
+            },
+            "request": {
+                "createdBy": "Created by {user} on {date}",
+                "reason": "Reason",
+                "destinationEntered": "The destination was entered by {user} on {date}. It was not taken from the payment.",
+                "withoutTagConfirmed": "Without a destination tag, confirmed by the same user.",
+                "how": "Scan the code with the wallet of the paying account, or open the link there, and sign the payment. The shop sends nothing itself.",
+                "qrLabel": "Payment request of the refund",
+                "payingAccount": "Pay from",
+                "destination": "Destination",
+                "destinationTag": "Destination tag",
+                "noTag": "none",
+                "amount": "Amount",
+                "copy": "Copy",
+                "copied": "Copied",
+                "copyLink": "Copy link",
+                "check": "Check for the payment",
+                "watching": "Checking for the payment …",
+                "ledgerUnreachable": "The ledger could not be read to its end. The refund may have been paid without this showing it yet.",
+                "delivered": "Delivered",
+                "executedAt": "Paid on",
+                "deviations": "Differs from the request",
+                "stateUnchanged": "The payment state of the order was not changed by this refund ({note}).",
+                "booked": "Recorded on the order. Reload the page to see the order's current payment state.",
+                "failed": "The request failed. Try again.",
+                "attachLabel": "Paid another way? Name the transaction",
+                "attachPlaceholder": "Transaction hash",
+                "attach": "Assign",
+                "cancel": "Withdraw refund",
+                "cancelQuestion": "Withdraw this refund? The ledger is read first.",
+                "cancelConfirm": "Withdraw",
+                "cancelKeep": "Keep"
+            },
+            "dialog": {
+                "title": "Pay back a payment",
+                "payment": "{amount} {asset} received from",
+                "noSending": "The shop sends nothing. You get a payment request to sign in the wallet of your receiving account.",
+                "purpose": "What is paid back",
+                "upTo": "up to {amount} {asset}",
+                "amount": "How much",
+                "everything": "Everything that can still go back",
+                "inAsset": "In {asset}",
+                "inCurrency": "In {currency}, converted at the rate of the order",
+                "reason": "Reason (optional, internal)",
+                "previewTitle": "What would be created",
+                "sourceTag": "Source tag of the payment",
+                "sourceTagHint": "(a hint only; it is not used as destination tag)",
+                "choiceQuestion": "Did the customer pay from a wallet of their own?",
+                "choiceWhy": "This refund has no destination tag. At an exchange the money would arrive and belong to nobody. Your answer is recorded with your name.",
+                "choiceConfirmed": "Yes, the customer confirmed that it is their own wallet",
+                "choiceUnknown": "I don't know",
+                "askTheCustomer": "Then ask the customer for an address and a destination tag to pay back to. No refund is created now.",
+                "failed": "The request failed. Try again.",
+                "close": "Close",
+                "check": "Check",
+                "create": "Create payment request"
+            },
+            "notice": {
+                "unknown": "The request was not accepted ({code}).",
+                "source_not_found": "The payment could not be found on the ledger.",
+                "purpose_not_allowed": "This payment cannot be paid back for that purpose.",
+                "amount_invalid": "The amount cannot be read. Use digits and a point as decimal separator, with no more decimal places than the asset has.",
+                "amount_exceeds_refundable": "The amount is more than can still go back from this payment ({refundable}).",
+                "amount_exceeds_surplus": "The amount is more than the overpayment that can still be returned ({surplus}).",
+                "fiat_basis_mismatch": "The order's value no longer fits the quote the payment was made for. Enter the amount in the asset instead.",
+                "duplicate_open_refund": "An open refund with the same destination, tag and amount exists already.",
+                "conflict": "Another request for this payment came in at the same moment. Check again.",
+                "ledger_unavailable": "The ledger could not be asked just now ({error}). Try again in a moment.",
+                "destination_invalid": "The destination is not a valid account address.",
+                "destination_is_paying_account": "The destination is your own receiving account.",
+                "destination_is_issuer": "The destination is the issuer of the token.",
+                "tag_required": "The destination account requires a destination tag.",
+                "tag_invalid": {
+                    "default": "The destination tag is not valid.",
+                    "not_a_tag": "The destination tag is not a whole number between 0 and 4294967295.",
+                    "repetition_differs": "The two entries of the destination tag differ.",
+                    "tag_without_destination": "A destination tag was entered without a destination."
+                },
+                "sender_may_be_shared": {
+                    "default": "The account the payment came from may be shared by many customers. No refund without a destination tag.",
+                    "requires_tag": "The account the payment came from requires a destination tag: many customers may share it, as at an exchange. Without a tag the money would arrive there and belong to nobody. Ask the customer for an address and a destination tag.",
+                    "source_unreadable": "The payment could not be read from the ledger, so nobody can tell whether it came from a shared account. No refund without a destination tag.",
+                    "source_tag": "The payment carried a source tag: it probably came from an account many customers share, as at an exchange. No refund without a destination tag. Ask the customer for an address and a destination tag."
+                },
+                "confirmation_required": "Without a destination tag the refund needs your confirmation that the customer paid from a wallet of their own.",
+                "destination_not_activated": "The destination account does not exist on the ledger.",
+                "destination_deposit_auth": "The destination takes payments from senders it has authorised and from no others. The payment may be refused.",
+                "trustline_missing": "The destination has no trust line for this token; the payment would be refused.",
+                "trustline_not_authorized": "The issuer has not authorised the destination's trust line; the payment would be refused.",
+                "trustline_frozen": "The destination's trust line is frozen. The payment may be refused.",
+                "trustline_full": "The destination's trust line has reached its limit; the payment would be refused.",
+                "issuer_frozen": "The issuer has frozen the token; the payment would be refused.",
+                "transfer_fee": "The issuer charges a transfer fee. A wallet that sends exactly the amount asked for cannot pay this request.",
+                "paid_across_assets": "The customer paid with another asset through the ledger's exchange. The refund is in the asset the shop received; the customer needs a trust line for it.",
+                "check_tag_in_wallet": "The destination does not enforce the destination tag. Check the tag in the wallet before signing.",
+                "paid_before": "Your account has sent this destination a payment since the one being paid back. It may have been paid back by hand: then name that transaction instead of paying again.",
+                "prior_payments_not_checked": "The payments of your account since then could not be read. An earlier payment to this destination may exist.",
+                "refund_not_found": "The refund no longer exists.",
+                "already_executed": "The refund is paid already.",
+                "transaction_not_found": "The ledger has no transaction with that hash.",
+                "transaction_not_validated": "The transaction is not validated yet. Try again in a moment.",
+                "transaction_failed": "The ledger refused that transaction ({result}).",
+                "transaction_mismatch": {
+                    "default": "That transaction did not pay this refund.",
+                    "type": "That transaction is not a payment.",
+                    "destination": "That transaction did not go to the refund's destination.",
+                    "tag": "That transaction does not carry the refund's destination tag.",
+                    "asset": "That transaction is not in the refund's asset."
+                },
+                "transaction_already_assigned": "That transaction paid another refund already."
+            }
         }
     }
 }

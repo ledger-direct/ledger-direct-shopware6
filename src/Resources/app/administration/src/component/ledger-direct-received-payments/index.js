@@ -14,11 +14,19 @@ const { Component } = Shopware;
  * The list is what the shop has stored. "Refresh" has the server ask the
  * ledger first: once a transaction is no longer open, only the scheduled task
  * syncs its account, and a late or second payment would show minutes later.
+ *
+ * On the XRP Ledger and Xahau a payment also says what of it went back, what
+ * is asked for and what can still go back, and lists its refunds, each as a
+ * tile of its own (ledger-direct-refund-request). "Pay back" opens the
+ * dialog that creates one (ledger-direct-refund-dialog), for whoever may
+ * change orders and only where the server names a purpose that is possible.
+ * Reading the list still asks no node: a refund's request to sign comes with
+ * it as the shop has it stored.
  */
 Component.register('ledger-direct-received-payments', {
     template,
 
-    inject: ['ledgerDirectReceivedPaymentsService'],
+    inject: ['ledgerDirectReceivedPaymentsService', 'acl'],
 
     /** refreshed: the list shows what a refresh answered; whatever else on the page shows these transactions is older now. */
     emits: ['refreshed'],
@@ -38,6 +46,10 @@ Component.register('ledger-direct-received-payments', {
             failed: false,
             /** The last refresh that asked a node got no answer from it: the rows may not be all there are. */
             ledgerUnreachable: false,
+            /** { transaction, payment } the "Pay back" dialog is open for; null while it is closed. */
+            refunding: null,
+            /** The id of the refund created on this page a moment ago: its tile starts looking for the payment. */
+            justCreated: null,
         };
     },
 
@@ -49,6 +61,11 @@ Component.register('ledger-direct-received-payments', {
 
         dateFilter() {
             return Shopware.Filter.getByName('date');
+        },
+
+        /** Creating, withdrawing and naming a transaction change an order; reading does not. */
+        canRefund() {
+            return this.acl.can('order.editor');
         },
     },
 
@@ -95,6 +112,49 @@ Component.register('ledger-direct-received-payments', {
             // payment page, and then the list says "paid" from now on while the payment card
             // above still shows what it loaded.
             this.$emit('refreshed');
+        },
+
+        /** Whether the server names anything that can go back from this payment right now. */
+        refundable(payment) {
+            return Boolean(payment.refunds) && Object.keys(payment.refunds.limits || {}).length > 0;
+        },
+
+        openRefund(transaction, payment) {
+            this.refunding = { transaction, payment };
+        },
+
+        /** The dialog created a refund: it is on the list from now on, and its tile watches for the payment. */
+        onRefundCreated(created) {
+            this.refunding = null;
+            this.justCreated = created.refund.id;
+
+            return this.reload();
+        },
+
+        /**
+         * A tile learned something the list does not show yet (executed, withdrawn, a finding):
+         * the sums beside it are older now. Read from the shop's tables, no node is asked; and
+         * the payment card above is told, because a booking may have changed the transaction.
+         */
+        async onRefundChanged() {
+            await this.reload();
+            this.$emit('refreshed');
+        },
+
+        /** The list again, without the loading state taking the tiles away while somebody reads them. */
+        async reload() {
+            this.latestLoad += 1;
+            const request = this.latestLoad;
+
+            try {
+                const answer = await this.ledgerDirectReceivedPaymentsService.payments(this.orderId);
+
+                if (request === this.latestLoad) {
+                    this.transactions = answer.transactions;
+                }
+            } catch {
+                // The rows stay as they are; the next load or refresh says what is wrong.
+            }
         },
 
         /**
