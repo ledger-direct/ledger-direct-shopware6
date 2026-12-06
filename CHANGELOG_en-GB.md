@@ -18,11 +18,14 @@
   or withdrawn, and notifies the administration of what it finds.
 - While a refund of an order's money is open or paid out, a later payment no longer sets the order to
   paid by itself: the sum it would settle with still counts the money that went back. Everybody who
-  may read orders gets a notification when a payment arrives in that time, naming its transaction,
-  and you decide. The payment page shows a notice then instead of a payment request ("A refund is
-  being processed for this order. Please do not pay again."). Store API: `quote` and `refresh` answer
-  409 `LEDGER_DIRECT__REFUND_IN_PROGRESS`, and `check` answers `redirect` with the quote alone,
-  without what arrived.
+  may read orders gets a notification, naming its transaction, when a payment in the order's asset
+  arrives in that time on an order that still waits for payment, and you decide. A payment in
+  another asset, and one on an order that is already marked refunded, is listed under "Received
+  payments" without a notification. The payment page shows a notice then instead of a payment
+  request ("A refund is being processed for this order. Please do not pay again."). Store API: for
+  an order that still waits for payment, `quote` and `refresh` answer 409
+  `LEDGER_DIRECT__REFUND_IN_PROGRESS`, and `check` answers `redirect` with the quote alone, without
+  what arrived; an order that no longer waits, also one marked refunded, answers 410 as before.
 - The payment record is written to an order transaction under its own custom field alone. The
   transaction's other custom fields were written back with it before, as they had been loaded a
   moment earlier, and a change made in between was lost.

@@ -22,11 +22,15 @@
 - Solange eine Erstattung des Bestellwerts offen oder ausgezahlt ist, setzt eine spätere Zahlung die
   Bestellung nicht mehr von selbst auf „bezahlt“: Die Summe, mit der sie beglichen wäre, zählt das
   zurückgegangene Geld noch mit. Wer Bestellungen lesen darf, bekommt eine Benachrichtigung mit der
-  Transaktion, wenn in dieser Zeit eine Zahlung eingeht, und Sie entscheiden. Die Bezahlseite zeigt
-  dann statt der Zahlungsaufforderung einen Hinweis
+  Transaktion, wenn in dieser Zeit eine Zahlung im Asset der Bestellung auf eine Bestellung eingeht,
+  die noch auf Zahlung wartet, und Sie entscheiden. Eine Zahlung in einem anderen Asset und eine auf
+  eine schon als erstattet markierte Bestellung stehen unter „Eingegangene Zahlungen“, ohne
+  Benachrichtigung. Die Bezahlseite zeigt dann statt der Zahlungsaufforderung einen Hinweis
   („Für diese Bestellung wird eine Erstattung bearbeitet. Bitte nicht erneut zahlen.“). Store-API:
-  `quote` und `refresh` antworten mit 409 `LEDGER_DIRECT__REFUND_IN_PROGRESS`, und `check` antwortet
-  mit `redirect` und nur dem Angebot, ohne das Eingegangene.
+  Für eine Bestellung, die noch auf Zahlung wartet, antworten `quote` und `refresh` mit 409
+  `LEDGER_DIRECT__REFUND_IN_PROGRESS`, und `check` antwortet mit `redirect` und nur dem Angebot, ohne
+  das Eingegangene; eine Bestellung, die nicht mehr wartet, auch eine als erstattet markierte,
+  antwortet wie bisher mit 410.
 - Der Zahlungsbeleg wird an einer Bestelltransaktion nur noch unter seinem eigenen Zusatzfeld
   geschrieben. Bisher wurden die übrigen Zusatzfelder der Transaktion mitgeschrieben, so wie sie
   einen Moment vorher geladen worden waren, und eine Änderung dazwischen ging verloren.
