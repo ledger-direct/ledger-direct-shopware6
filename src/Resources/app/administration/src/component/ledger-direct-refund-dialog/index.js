@@ -249,7 +249,8 @@ Component.register('ledger-direct-refund-dialog', {
                     this.choice = null;
                 }
             } finally {
-                if (!this.gone && mine === this.latestRequest) {
+                // Whatever became of the form meanwhile: the creation is over, and the buttons are free again.
+                if (!this.gone) {
                     this.isCreating = false;
                 }
             }

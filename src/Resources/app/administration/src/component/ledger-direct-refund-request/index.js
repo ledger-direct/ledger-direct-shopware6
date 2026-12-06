@@ -195,8 +195,16 @@ Component.register('ledger-direct-refund-request', {
             this.isWatching = false;
         },
 
-        /** One look at the ledger for this refund's payment. */
+        /**
+         * One look at the ledger for this refund's payment. Not while a withdrawal or a named
+         * transaction is on its way: only the newest request's answer is taken, and a look must
+         * not take the place of the answer the user is waiting for.
+         */
         async look() {
+            if (this.isBusy) {
+                return;
+            }
+
             const answer = await this.ask(() => this.ledgerDirectRefundService.status(this.refund.id));
 
             if (answer !== null) {

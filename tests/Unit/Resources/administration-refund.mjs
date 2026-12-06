@@ -42,8 +42,8 @@ function definitionOf(name) {
         },
         Filter: { getByName: () => null },
     };
-    const setIntervalFake = (callback) => {
-        const timer = { callback };
+    const setIntervalFake = (callback, delay) => {
+        const timer = { callback, delay };
         timers.add(timer);
 
         return timer;
@@ -557,10 +557,33 @@ const cases = {
         await settled();
         instance.create();
         definition.beforeUnmount.call(instance);
+        const closedWith = JSON.stringify({ ...instance, $refs: undefined });
         refunds.last().resolve({ refund: refund(), paymentUri: URI });
         await settled();
 
         assert.deepEqual(emitted, []);
+        assert.equal(JSON.stringify({ ...instance, $refs: undefined }), closedWith, 'and nothing of the dialog changes after it was closed');
+    },
+
+    'dialog: a creation that fails after the form was changed frees the buttons again': async () => {
+        const { instance, refunds } = dialog();
+        instance.amountMode = 'everything';
+        instance.check();
+        refunds.last().resolve({ preview: allowed() });
+        await settled();
+        instance.create();
+        const creating = refunds.last();
+
+        // The merchant types on while the creation is on its way.
+        instance.amountMode = 'token';
+        instance.amount = '5';
+        instance.changed();
+        creating.reject({ response: { status: 502, data: {} } });
+        await settled();
+
+        assert.equal(instance.isCreating, false);
+        assert.equal(instance.canCheck, true, 'the changed form can be checked');
+        assert.equal(instance.failed, false, 'what failed was a request for the form as it was before');
     },
 
     'dialog: a notice gets the sentence of its kind, its own, or its code': async () => {
@@ -598,6 +621,7 @@ const cases = {
         assert.equal(instance.isWatching, true);
         assert.equal(instance.isBusy, false, 'a look in the background does not lock the buttons');
         assert.equal(timers.size, 1);
+        assert.equal([...timers][0].delay, 15000, 'every fifteen seconds');
 
         refunds.last().resolve({ refund: refund(), paymentUri: URI, sync: 'synced' });
         await settled();
@@ -690,6 +714,25 @@ const cases = {
         assert.equal(instance.isBusy, false);
         assert.equal(instance.confirmingCancel, false);
         assert.deepEqual(emitted.map((entry) => entry.event), ['changed']);
+    },
+
+    'tile: a look does not take the place of a withdrawal that is on its way': async () => {
+        const { refunds, instance } = tile();
+        instance.cancel();
+        const cancelling = refunds.last();
+
+        // "Check for the payment", and the timer's next tick, while the withdrawal is not answered.
+        instance.watch();
+        [...timers][0].callback();
+        assert.deepEqual(refunds.calls.map((call) => call.method), ['cancel'], 'no status request beside it');
+
+        cancelling.resolve({ refund: refund(), paymentUri: URI, outcome: 'not_verified' });
+        await settled();
+        assert.equal(instance.outcome, 'not_verified', 'the withdrawal\'s answer is taken');
+        assert.equal(instance.isBusy, false);
+
+        [...timers][0].callback();
+        assert.deepEqual(refunds.calls.map((call) => call.method), ['cancel', 'status'], 'and the watch goes on afterwards');
     },
 
     'tile: a withdrawal the ledger could not vouch for leaves the request and says why': async () => {
@@ -793,4 +836,5 @@ for (const [name, run] of Object.entries(cases)) {
     }
 }
 
-process.exit(failed === 0 ? 0 : 1);
+// Not process.exit(): the report has to be written out before the run ends.
+process.exitCode = failed === 0 ? 0 : 1;
