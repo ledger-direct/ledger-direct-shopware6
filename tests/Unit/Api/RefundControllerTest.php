@@ -53,6 +53,10 @@ use Shopware\Core\System\User\UserEntity;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\Routing\Attribute\Route;
+use Hardcastle\LedgerDirect\Service\RefundBooking;
+use Shopware\Core\Checkout\Order\Aggregate\OrderTransaction\OrderTransactionStateHandler;
+use Shopware\Core\System\StateMachine\Aggregation\StateMachineTransition\StateMachineTransitionEntity;
+use Shopware\Core\System\StateMachine\StateMachineRegistry;
 
 /**
  * The admin routes for refunds, over the real facade and the core's real
@@ -111,6 +115,9 @@ class RefundControllerTest extends TestCase
 
     /** The login name of the user behind the context; null for a user the shop does not know. */
     private ?string $userName = 'm.jansen';
+
+    /** @var list<string> the changes of state a booking asked the state handler for */
+    private array $stateChanges = [];
 
     protected function setUp(): void
     {
@@ -595,8 +602,24 @@ class RefundControllerTest extends TestCase
         $this->assertSame(self::hash('EXECUTION'), $answer['refund']['execution']['hash']);
         $this->assertSame(Refund::MATCHED_BY_REFERENCE, $answer['refund']['execution']['matched_by']);
         $this->assertNull($answer['paymentUri'], 'an executed refund is not offered for signing again');
-        $this->assertNull($answer['refund']['booking']['booked_at'], 'found on the ledger, and not written to the order here');
         $this->assertTrue($this->logged('info', 'LedgerDirect: refund found executed on the ledger'));
+    }
+
+    /**
+     * The look that finds the payment books it, and the answer says so: the
+     * refund in it is the one that is stored after the booking.
+     */
+    public function testTheStatusThatFindsThePaymentBooksItAndAnswersTheBookedRefund(): void
+    {
+        $refund = $this->givenRefund();
+        $this->pays('EXECUTION', '10000000', invoiceId: $refund['reference']);
+
+        $answer = self::json($this->controller()->status($refund['id']));
+
+        $this->assertSame(['refund_partially'], $this->stateChanges);
+        $this->assertSame(self::NOW, $answer['refund']['booking']['booked_at']);
+        $this->assertSame(RefundBooking::NOTE_REFUNDED_PARTIALLY, $answer['refund']['booking']['note']);
+        $this->assertTrue($this->xrplRefunds->find($refund['id'])?->isBooked());
     }
 
     /**
@@ -721,6 +744,8 @@ class RefundControllerTest extends TestCase
         $this->assertSame(Refund::STATUS_EXECUTED, $answer['refund']['status']);
         $this->assertSame(self::hash('EXECUTION'), $answer['refund']['execution']['hash']);
         $this->assertTrue($this->logged('info', 'LedgerDirect: refund found executed on the ledger'), 'what the look before the cancellation found is not dropped');
+        $this->assertSame(['refund_partially'], $this->stateChanges, 'and it is booked like any execution');
+        $this->assertSame(self::NOW, $answer['refund']['booking']['booked_at'], 'the answer is the refund as it is after the booking');
     }
 
     /**
@@ -775,6 +800,8 @@ class RefundControllerTest extends TestCase
         $this->assertSame(Refund::MATCHED_BY_ATTACHED, $answer['refund']['execution']['matched_by']);
         $this->assertSame([Refund::DEVIATION_AMOUNT], $answer['refund']['execution']['deviations']);
         $this->assertSame('9', $answer['refund']['execution']['delivered_amount']);
+        $this->assertSame(['refund_partially'], $this->stateChanges, 'no pass will ever name this execution, so the route books it');
+        $this->assertSame(self::NOW, $answer['refund']['booking']['booked_at']);
     }
 
     public function testATransactionThatDidNotPayTheRefundIsRefusedWithTheReason(): void
@@ -903,6 +930,10 @@ class RefundControllerTest extends TestCase
             new RefundNotifier($notifications, $this->repository('order_transaction', new OrderTransactionCollection(array_filter([$this->orderTransaction]))), $this->logger),
             $this->logger,
             $this->clock,
+            null,
+            $this->orderTransactionService(),
+            $this->stateMachine(),
+            $this->stateHandler(),
         );
 
         $user = new UserEntity();
@@ -915,6 +946,33 @@ class RefundControllerTest extends TestCase
             $facade,
             $this->repository('user', new UserCollection($this->userName === null ? [] : [$user])),
         );
+    }
+
+    /** A state machine that offers both ways to "refunded" from wherever the order transaction is. */
+    private function stateMachine(): StateMachineRegistry
+    {
+        $refund = new StateMachineTransitionEntity();
+        $refund->setActionName('refund');
+        $refundPartially = new StateMachineTransitionEntity();
+        $refundPartially->setActionName('refund_partially');
+
+        $stateMachine = $this->createStub(StateMachineRegistry::class);
+        $stateMachine->method('getAvailableTransitions')->willReturn([$refund, $refundPartially]);
+
+        return $stateMachine;
+    }
+
+    private function stateHandler(): OrderTransactionStateHandler
+    {
+        $stateHandler = $this->createStub(OrderTransactionStateHandler::class);
+        $stateHandler->method('refund')->willReturnCallback(function (): void {
+            $this->stateChanges[] = 'refund';
+        });
+        $stateHandler->method('refundPartially')->willReturnCallback(function (): void {
+            $this->stateChanges[] = 'refund_partially';
+        });
+
+        return $stateHandler;
     }
 
     /**

@@ -39,6 +39,7 @@ services:
             - '@Hardcastle\LedgerDirect\Service\OrderTransactionService'
             - '@Hardcastle\LedgerDirect\Service\PaymentStateService'
             - '@Hardcastle\LedgerDirect\Port\ShopwareConfigProvider'
+            - '@Hardcastle\LedgerDirect\Service\RefundFacade'
         tags:
             - messenger.message_handler
 
@@ -86,6 +87,7 @@ services:
             - '@Hardcastle\LedgerDirect\Service\PaymentRedirect'
             - '@Hardcastle\LedgerDirect\Presentation\PaymentPageView'
             - '@Hardcastle\LedgerDirect\Presentation\PageLogo'
+            - '@Hardcastle\LedgerDirect\Service\RefundFacade'
         calls:
             - [setContainer, ['@service_container']]
 
@@ -349,6 +351,7 @@ services:
             - '@Hardcastle\LedgerDirect\Service\PaymentStateService'
             - '@Hardcastle\LedgerDirect\Service\PaymentRedirect'
             - '@Hardcastle\LedgerDirect\Presentation\PaymentPageView'
+            - '@Hardcastle\LedgerDirect\Service\RefundFacade'
 
     Hardcastle\LedgerDirect\Presentation\PaymentPageView:
         arguments:
@@ -375,6 +378,8 @@ services:
             - '@Hardcastle\LedgerDirect\Service\OrderTransactionService'
             - '@Hardcastle\LedgerDirect\Core\Payment\SettlementPolicy'
             - '@logger'
+            # No payment sets a transaction to paid while a refund of the order's money holds it.
+            - '@Hardcastle\LedgerDirect\Service\RefundFacade'
 
     Hardcastle\LedgerDirect\Service\PaymentRedirect:
         arguments:
@@ -492,6 +497,16 @@ services:
             $orderTransactions: '@order_transaction.repository'
             $logger: '@logger'
 
+    # Books an executed refund on its order transaction; each chain's own refund service.
+    Hardcastle\LedgerDirect\Service\RefundBooking:
+        arguments:
+            $xrplRefunds: '@Hardcastle\LedgerDirect\Core\Xrpl\RefundService'
+            $xahauRefunds: '@ledger_direct.xahau.refunds'
+            $orderTransactions: '@Hardcastle\LedgerDirect\Service\OrderTransactionService'
+            $stateMachine: '@Shopware\Core\System\StateMachine\StateMachineRegistry'
+            $stateHandler: '@Shopware\Core\Checkout\Order\Aggregate\OrderTransaction\OrderTransactionStateHandler'
+            $logger: '@logger'
+
     # One refund service, reconciler and throttle per chain, each from that chain's stack above.
     Hardcastle\LedgerDirect\Service\RefundFacade:
         arguments:
@@ -502,4 +517,5 @@ services:
             $xahauReconciler: '@ledger_direct.xahau.refund_reconciler'
             $xahauThrottle: '@ledger_direct.xahau.refund_throttle'
             $notifier: '@Hardcastle\LedgerDirect\Service\RefundNotifier'
+            $booking: '@Hardcastle\LedgerDirect\Service\RefundBooking'
             $logger: '@logger'

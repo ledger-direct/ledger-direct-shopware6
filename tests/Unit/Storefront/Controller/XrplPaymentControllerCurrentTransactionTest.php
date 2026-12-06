@@ -40,6 +40,9 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\RouterInterface;
+use Hardcastle\LedgerDirect\Service\RefundFacade;
+use Hardcastle\LedgerDirect\Tests\Mock\RefundStack;
+use PHPUnit\Framework\Attributes\TestWith;
 
 /**
  * The payment page and its "request a new amount" form for an order that has
@@ -76,6 +79,12 @@ class XrplPaymentControllerCurrentTransactionTest extends TestCase
     /** @var array<string, mixed>|null what the page was rendered with, null while nothing was rendered */
     private ?array $rendered = null;
 
+    /** The template the page was rendered from. */
+    private ?string $renderedView = null;
+
+    /** @var RefundFacade&Mockery\MockInterface no refund holds an order unless a test says so */
+    private RefundFacade $refunds;
+
     protected function setUp(): void
     {
         /** @var OrderTransactionService&Mockery\MockInterface $orderTransactionService */
@@ -83,6 +92,8 @@ class XrplPaymentControllerCurrentTransactionTest extends TestCase
         $this->orderTransactionService = $orderTransactionService;
         $this->context = new Context(new SystemSource());
         $this->rendered = null;
+        $this->renderedView = null;
+        $this->refunds = RefundStack::none();
 
         $salesChannel = new SalesChannelEntity();
         $salesChannel->setId('sales-channel-id');
@@ -284,6 +295,83 @@ class XrplPaymentControllerCurrentTransactionTest extends TestCase
         $this->assertSame(self::PAYMENT_PAGE, $movedOn->getTargetUrl());
     }
 
+    /*
+     * A refund of the order's money is open or was paid out.
+     */
+
+    /**
+     * RF-22: part of the order was paid and is being refunded. The page asks
+     * for nothing: no address, no tag, no amount, no payment request, and
+     * nothing that would start the poll. The ledger is synced all the same.
+     */
+    #[TestWith([RefundFacade::HOLD_OPEN])]
+    #[TestWith([RefundFacade::HOLD_EXECUTED])]
+    public function testWhileARefundHoldsTheOrderThePageShowsANoticeInsteadOfThePaymentRequest(string $hold): void
+    {
+        $partlyPaid = $this->transaction('tx-xrp', 'paid_partially', $this->xrpQuote()->withFulfillment('HASH', 16.0, 'CTID'), PaymentMethodInstaller::XRP_PAYMENT_ID);
+        $this->givenOrder($partlyPaid);
+        $this->orderTransactionService->shouldReceive('syncOrderTransaction')->once()->with($partlyPaid, $this->context, true)->andReturn(null);
+        $this->refunds->shouldReceive('holdOn')->once()->with('tx-xrp', Mockery::type(PaymentIntent::class))->andReturn($hold);
+
+        $this->page(['returnUrl' => 'https://shop.example/payment/finalize-transaction?_sw_payment_token=' . self::liveToken()]);
+
+        $this->assertSame('@Storefront/storefront/ledger-direct/refund-notice.html.twig', $this->renderedView);
+        $this->assertSame($hold, $this->rendered['hold'] ?? null);
+        $this->assertSame(
+            ['hold', 'chain', 'network', 'shopName', 'accentColor', 'orderNumber', 'logo', 'deepLinkCode'],
+            array_keys((array) $this->rendered),
+            'what the notice names and nothing that could be paid'
+        );
+        $this->assertSame('10010', $this->rendered['orderNumber']);
+    }
+
+    /** Withdrawn, the refund holds nothing, and the page asks for the rest as before. */
+    public function testWithoutARefundThePartlyPaidOrderIsAskedForTheRest(): void
+    {
+        $partlyPaid = $this->transaction('tx-xrp', 'paid_partially', $this->xrpQuote()->withFulfillment('HASH', 16.0, 'CTID'), PaymentMethodInstaller::XRP_PAYMENT_ID);
+        $this->givenOrder($partlyPaid);
+        $this->orderTransactionService->shouldReceive('syncOrderTransaction')->once()->andReturn(null);
+
+        $this->page();
+
+        $this->assertSame('@Storefront/storefront/ledger-direct/payment.html.twig', $this->renderedView);
+        $this->assertSame('rMerchant', $this->rendered['destinationAccount'] ?? null);
+        $this->assertSame('partial', $this->rendered['state'] ?? null);
+    }
+
+    /** A tab from before the refund still has the button under an expired quote: no new quote is made. */
+    public function testARefreshQuotesNothingWhileARefundHoldsTheOrder(): void
+    {
+        $expired = $this->transaction('tx-xrp', 'open', $this->xrpQuote(expiry: time() - 60), PaymentMethodInstaller::XRP_PAYMENT_ID);
+        $this->givenOrder($expired);
+        $this->refunds->shouldReceive('holdOn')->once()->with('tx-xrp', Mockery::type(PaymentIntent::class))->andReturn(RefundFacade::HOLD_OPEN);
+        $this->orderTransactionService->shouldReceive('prepareOrderTransaction')->never();
+
+        $response = $this->refresh(['deepLinkCode' => 'the-code', 'orderTransactionId' => 'tx-xrp']);
+
+        $this->assertSame(self::PAYMENT_PAGE . '&orderTransactionId=tx-xrp', $response->getTargetUrl());
+    }
+
+    /**
+     * The notice is a page of its own and must not start the script: a poll
+     * from it would be sent back to it, again and again. And it offers
+     * nothing to pay with.
+     */
+    public function testTheNoticeStartsNoPollAndOffersNothingToPay(): void
+    {
+        $template = (string) file_get_contents(__DIR__ . '/../../../../src/Resources/views/storefront/ledger-direct/refund-notice.html.twig');
+        // What the page does is in its markup; its comment explains what is left out.
+        $markup = (string) preg_replace('/\{#.*?#\}/s', '', $template);
+
+        foreach (['data-ld-page', 'data-ld-poll-url', 'data-ld-payment-uri', '<form', 'destinationAccount', 'destinationTag', 'paymentUri', 'amount'] as $absent) {
+            $this->assertStringNotContainsString($absent, $markup, $absent);
+        }
+
+        $this->assertStringContainsString('"LedgerDirect.paymentPage.refundExecuted"', $markup);
+        $this->assertStringContainsString('"LedgerDirect.paymentPage.refundOpen"', $markup);
+        $this->assertStringContainsString("path('frontend.account.order.single.page', {deepLinkCode: deepLinkCode})", $markup);
+    }
+
     /**
      * Both forms of the page post the transaction it was rendered for, next
      * to the code and the return URL: the refresh, and "check payment now",
@@ -338,7 +426,7 @@ class XrplPaymentControllerCurrentTransactionTest extends TestCase
         /** @var EntityRepository&Mockery\MockInterface $mediaRepository */
         $mediaRepository = Mockery::mock(EntityRepository::class);
 
-        $paymentState = new PaymentStateService($stateHandler, $this->orderTransactionService, $settlementPolicy, new NullLogger());
+        $paymentState = new PaymentStateService($stateHandler, $this->orderTransactionService, $settlementPolicy, new NullLogger(), $this->refunds);
         $paymentRedirect = new PaymentRedirect($router, new HeadlessTargets($configuration));
         $paymentPageView = new PaymentPageView($settlementPolicy, $configuration);
         $guard = new OrderAccessGuard($this->orderTransactionService);
@@ -346,18 +434,20 @@ class XrplPaymentControllerCurrentTransactionTest extends TestCase
         /** @var XrplPaymentController&Mockery\MockInterface $controller */
         $controller = Mockery::mock(XrplPaymentController::class, [
             $this->orderTransactionService,
-            new PaymentRoute($this->orderTransactionService, $guard, $settlementPolicy, $paymentState, $paymentRedirect, $paymentPageView),
+            new PaymentRoute($this->orderTransactionService, $guard, $settlementPolicy, $paymentState, $paymentRedirect, $paymentPageView, $this->refunds),
             $settlementPolicy,
             $guard,
             $paymentState,
             $paymentRedirect,
             $paymentPageView,
             new PageLogo($configuration, $mediaRepository),
+            $this->refunds,
         ])->makePartial()->shouldAllowMockingProtectedMethods();
 
         // Where the controller hands the page to Twig: keep what it would render.
         $controller->shouldReceive('renderStorefront')->andReturnUsing(function (string $view, array $parameters): Response {
             $this->rendered = $parameters;
+            $this->renderedView = $view;
 
             return new Response('rendered');
         });

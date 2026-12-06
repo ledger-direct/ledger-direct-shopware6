@@ -260,6 +260,55 @@ class RefundNotifierTest extends TestCase
     }
 
     /**
+     * A payment that would have settled the order and was not counted
+     * because of a refund: whoever may read orders is told, with the order
+     * and the transaction, and the log has it too.
+     */
+    public function testAPaymentThatWasNotCountedIsWrittenForEverybodyWhoMayReadOrders(): void
+    {
+        $written = [];
+        $notifications = $this->createStub(EntityRepository::class);
+        $notifications->method('create')->willReturnCallback(function (array $rows) use (&$written): EntityWrittenContainerEvent {
+            array_push($written, ...$rows);
+
+            return $this->createStub(EntityWrittenContainerEvent::class);
+        });
+        $hash = str_repeat('E', 64);
+
+        (new RefundNotifier($notifications, $this->orderTransactions('10042'), $this->logger))->paymentOnHeldOrder($this->refund(), $hash);
+
+        $this->assertCount(1, $written);
+        $this->assertSame('warning', $written[0]['status']);
+        $this->assertSame(['order:read'], $written[0]['requiredPrivileges']);
+        $this->assertSame(
+            'LedgerDirect: a payment arrived for order 10042, which has a refund. The order was not set to paid by itself (' . $hash . '). Open the order to see what arrived.',
+            $written[0]['message']
+        );
+        $this->assertSame('warning', $this->logger->records()[0]['level']);
+        $this->assertSame($hash, $this->logger->records()[0]['context']['hash']);
+        $this->assertSame(self::ORDER_TRANSACTION, $this->logger->records()[0]['context']['order_transaction']);
+    }
+
+    public function testThatMessageFitsToo(): void
+    {
+        $written = [];
+        $notifications = $this->createStub(EntityRepository::class);
+        $notifications->method('create')->willReturnCallback(function (array $rows) use (&$written): EntityWrittenContainerEvent {
+            array_push($written, ...$rows);
+
+            return $this->createStub(EntityWrittenContainerEvent::class);
+        });
+        $notifier = new RefundNotifier($notifications, $this->orderTransactions(str_repeat('<', 64)), $this->logger);
+
+        $notifier->paymentOnHeldOrder($this->refund(), str_repeat('E', 64));
+        (new RefundNotifier($notifications, $this->orderTransactions(null), $this->logger))->paymentOnHeldOrder($this->refund(), str_repeat('E', 64));
+
+        $this->assertLessThanOrEqual(255, mb_strlen($written[0]['message']));
+        $this->assertStringContainsString(' for order ' . str_repeat('&lt;', 5) . '…, which', $written[0]['message'], 'cut to what is stored, and written as text');
+        $this->assertStringStartsWith('LedgerDirect: a payment arrived for an order, which has a refund.', $written[1]['message']);
+    }
+
+    /**
      * The order's number is a help in the message, not what the message is
      * for. When it cannot be read, the notification is written without it.
      */

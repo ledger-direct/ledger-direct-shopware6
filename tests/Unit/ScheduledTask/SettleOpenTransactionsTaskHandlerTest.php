@@ -19,6 +19,12 @@ use Shopware\Core\Checkout\Order\Aggregate\OrderTransaction\OrderTransactionStat
 use Shopware\Core\Framework\Context;
 use Shopware\Core\Framework\DataAbstractionLayer\EntityRepository;
 use Shopware\Core\System\StateMachine\Aggregation\StateMachineState\StateMachineStateEntity;
+use Hardcastle\LedgerDirect\Core\Refund\Refund;
+use Hardcastle\LedgerDirect\Core\Refund\RefundDestination;
+use Hardcastle\LedgerDirect\Core\Testing\RecordingLogger;
+use Hardcastle\LedgerDirect\Core\Xrpl\LedgerAmount;
+use Hardcastle\LedgerDirect\Service\RefundFacade;
+use Hardcastle\LedgerDirect\Tests\Mock\RefundStack;
 
 /**
  * One node request per receiving account and network, every open order
@@ -39,10 +45,70 @@ class SettleOpenTransactionsTaskHandlerTest extends TestCase
 
     private string $configuredXahauAccount = '';
 
+    /** @var RefundFacade&Mockery\MockInterface no refund is looked after unless a test says so */
+    private RefundFacade $refunds;
+
+    private RecordingLogger $logger;
+
     protected function setUp(): void
     {
         $this->orderTransactionService = Mockery::mock(OrderTransactionService::class);
         $this->stateHandler = Mockery::mock(OrderTransactionStateHandler::class);
+        $this->refunds = RefundStack::none();
+        $this->logger = new RecordingLogger();
+    }
+
+    /**
+     * The refunds come first: the paying accounts are read and executed
+     * refunds booked before any open order is looked at, once per run. What
+     * the pass did is in the run's log line.
+     */
+    public function testTheRefundsAreLookedAfterBeforeTheOpenOrders(): void
+    {
+        $summary = ['accounts' => 2, 'incomplete' => 1, 'executed' => 1, 'findings' => 1, 'unreachable' => 0, 'booked' => 1, 'failed' => 0];
+
+        $this->refunds->shouldReceive('lookAfterWatched')->once()->globally()->ordered()->andReturn($summary);
+        $this->orderTransactionService->shouldReceive('findOpenLedgerDirectTransactions')
+            ->once()->globally()->ordered()->andReturn(new OrderTransactionCollection([]));
+
+        $this->handler()->run();
+
+        $run = array_values(array_filter($this->logger->records(), static fn (array $record): bool => $record['message'] === 'LedgerDirect: scheduled settlement run'));
+        $this->assertCount(1, $run);
+        $this->assertSame($summary, $run[0]['context']['refunds']);
+    }
+
+    /**
+     * A refund holds an order that a payment would settle: the run leaves
+     * the order as it is, and goes on to the next one.
+     */
+    public function testAnOrderHeldByARefundIsNotSettledAndTheNextOneIs(): void
+    {
+        $held = $this->transaction('tx-held', 'paid_partially');
+        $free = $this->transaction('tx-free', 'open');
+
+        $this->orderTransactionService->shouldReceive('findOpenLedgerDirectTransactions')
+            ->once()->andReturn(new OrderTransactionCollection([$held, $free]));
+        $this->orderTransactionService->shouldReceive('readPaymentIntent')->andReturn($this->quote('testnet'));
+        $this->orderTransactionService->shouldReceive('syncLedger')->once();
+        $this->orderTransactionService->shouldReceive('matchOrderTransaction')
+            ->andReturn($this->quote('testnet')->withFulfillment('HASH', 40.0, 'CTID'));
+
+        $refund = Refund::request(
+            id: str_repeat('a', 32), chain: 'XRPL', network: 'testnet', purpose: Refund::PURPOSE_ORDER_REFUND,
+            platformReference: 'tx-held', sourceHash: str_repeat('A', 64), serial: 1,
+            payingAccount: 'rHKho3gASqL4SQYjnrrKdAoq2a3vyyLLKL',
+            destination: new RefundDestination('rD8GY2xd9q8aRtfYqBWdngj2TsF2wL5Jnk', 7, RefundDestination::ORIGIN_STATED),
+            amount: LedgerAmount::native('16'), reference: str_repeat('D', 64), createdAt: 1_800_000_000, createdLedger: 2000, createdBy: 'm.jansen',
+        );
+        $this->refunds->shouldReceive('holding')->with('tx-held', Mockery::any())->andReturn($refund);
+        $this->refunds->shouldReceive('holding')->with('tx-free', Mockery::any())->andReturn(null);
+        $this->refunds->shouldReceive('paymentOnHeldOrder')->once()->with($refund, 'HASH');
+
+        $this->stateHandler->shouldReceive('paid')->once()->with('tx-free', Mockery::any());
+        $this->orderTransactionService->shouldReceive('getOrderTransactionById')->andReturn($this->transaction('tx-free', 'paid'));
+
+        $this->handler()->run();
     }
 
     public function testTheTaskRunsEveryFiveMinutes(): void
@@ -191,10 +257,11 @@ class SettleOpenTransactionsTaskHandlerTest extends TestCase
     {
         return new SettleOpenTransactionsTaskHandler(
             Mockery::mock(EntityRepository::class),
-            new NullLogger(),
+            $this->logger,
             $this->orderTransactionService,
-            new PaymentStateService($this->stateHandler, $this->orderTransactionService, new SettlementPolicy(), new NullLogger()),
-            $this->configuration()
+            new PaymentStateService($this->stateHandler, $this->orderTransactionService, new SettlementPolicy(), new NullLogger(), $this->refunds),
+            $this->configuration(),
+            $this->refunds
         );
     }
 

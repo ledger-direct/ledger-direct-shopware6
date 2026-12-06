@@ -81,6 +81,22 @@ final class PaymentRedirect
     }
 
     /**
+     * Where a payment page goes that still asks for a payment while a refund
+     * holds the order (RefundFacade::holding()).
+     *
+     * The storefront's payment page: it shows the notice instead of the
+     * payment request then, and that view does not poll. An external front
+     * end is sent to its order page instead. Sent to its payment page it
+     * would ask for a quote, be refused, poll, and be sent there again.
+     */
+    public function onHold(OrderEntity $order): string
+    {
+        return $this->headlessTargets->paymentPageUrl($order, '') === null
+            ? $this->paymentPage($order)
+            : $this->target($order, null);
+    }
+
+    /**
      * The payment token from the returnUrl, if it is still valid. Only the
      * `exp` claim is read, without verifying the signature: whether the
      * token is genuine is Shopware's check at the finalize route. This only

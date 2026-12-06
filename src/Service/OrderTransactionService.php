@@ -42,6 +42,14 @@ class OrderTransactionService
      */
     public const CUSTOM_FIELDS_KEY = 'ledger_direct';
 
+    /**
+     * Where the order transaction keeps a copy of its executed refunds, by
+     * refund id. A key of its own beside the payment record's: that one is
+     * replaced whole with every sync, this one with every booking, and
+     * neither write touches the other's key.
+     */
+    public const REFUNDS_CUSTOM_FIELDS_KEY = 'ledger_direct_refunds';
+
     /** What syncLedger() did: asked the node and stored what it answered. */
     public const SYNC_DONE = 'synced';
 
@@ -433,21 +441,45 @@ class OrderTransactionService
     /**
      * Writes the intent to the order transaction, replacing any previous one
      * wholesale so no field of an older record can survive underneath.
+     *
+     * Only the record's own key is written. Shopware sets each key of the
+     * custom fields it is given and leaves the others as they are stored, so
+     * what else is on the transaction is not written back from this entity,
+     * which was loaded before the ledger was asked and may be seconds old:
+     * the copy of the refunds would be put back as it was then, without a
+     * refund booked meanwhile.
      */
     private function persistPaymentIntent(
         OrderTransactionEntity $orderTransaction,
         PaymentIntent $intent,
         Context $context
     ): void {
-        $customFields = $orderTransaction->getCustomFields() ?? [];
-        $customFields[self::CUSTOM_FIELDS_KEY] = $intent->toArray();
+        $record = $intent->toArray();
 
-        $orderTransaction->setCustomFields($customFields);
+        $orderTransaction->setCustomFields([self::CUSTOM_FIELDS_KEY => $record] + ($orderTransaction->getCustomFields() ?? []));
 
         $this->orderTransactionRepository->upsert([
             [
                 'id' => $orderTransaction->getId(),
-                'customFields' => $customFields,
+                'customFields' => [self::CUSTOM_FIELDS_KEY => $record],
+            ],
+        ], $context);
+    }
+
+    /**
+     * Writes the copy of the transaction's executed refunds, whole, under its
+     * own key; the payment record beside it is not touched.
+     *
+     * @param array<string, array<string, mixed>> $refunds by refund id, see RefundBooking
+     */
+    public function persistRefundCopy(OrderTransactionEntity $orderTransaction, array $refunds, Context $context): void
+    {
+        $orderTransaction->setCustomFields([self::REFUNDS_CUSTOM_FIELDS_KEY => $refunds] + ($orderTransaction->getCustomFields() ?? []));
+
+        $this->orderTransactionRepository->upsert([
+            [
+                'id' => $orderTransaction->getId(),
+                'customFields' => [self::REFUNDS_CUSTOM_FIELDS_KEY => $refunds],
             ],
         ], $context);
     }

@@ -10,9 +10,26 @@
   Transaktion zu nennen, die sie bezahlt hat (`/api/_action/ledger-direct/refund…`); die Liste der
   eingegangenen Zahlungen einer Bestellung sagt, was von jeder Zahlung noch zurückgehen kann. Eine
   Erstattung ist eine Zahlungsanfrage, die Sie in Ihrer eigenen Wallet signieren: Das Plugin hält
-  keinen Schlüssel und sendet nichts. Noch nutzt keine Ansicht die Routen, und sie sind nicht
-  vollständig: Eine auf dem Ledger gefundene Erstattung wird noch nicht an der Bestellung vermerkt,
-  und eine Zahlung, die danach eingeht, kann die Bestellung weiterhin auf „bezahlt“ setzen.
+  keinen Schlüssel und sendet nichts. Noch nutzt keine Ansicht die Routen.
+- Als Vorbereitung für Erstattungen wird eine Erstattung an ihrer Bestellung verbucht, sobald der
+  Ledger ihre Zahlung zeigt. Die Bestelltransaktion bekommt eine Kopie im Zusatzfeld
+  `ledger_direct_refunds` (Transaktions-Hash, Betrag, Asset, Zweck und Datum), und eine Erstattung
+  des Bestellwerts setzt die Transaktion auf „Erstattet“ oder „Teilweise erstattet“, wo Shopware
+  diesen Übergang kennt; Shopware verschickt dazu seine eigene Statusmail. Die Rückgabe eines
+  Überschusses oder eines falschen Tokens ändert keinen Status. Die geplante Aufgabe sucht alle fünf
+  Minuten auch nach den Zahlungen offener Erstattungen, noch eine Woche nachdem eine Erstattung
+  bezahlt oder zurückgezogen wurde, und meldet im Admin, was sie findet.
+- Solange eine Erstattung des Bestellwerts offen oder ausgezahlt ist, setzt eine spätere Zahlung die
+  Bestellung nicht mehr von selbst auf „bezahlt“: Die Summe, mit der sie beglichen wäre, zählt das
+  zurückgegangene Geld noch mit. Wer Bestellungen lesen darf, bekommt eine Benachrichtigung mit der
+  Transaktion, wenn in dieser Zeit eine Zahlung eingeht, und Sie entscheiden. Die Bezahlseite zeigt
+  dann statt der Zahlungsaufforderung einen Hinweis
+  („Für diese Bestellung wird eine Erstattung bearbeitet. Bitte nicht erneut zahlen.“). Store-API:
+  `quote` und `refresh` antworten mit 409 `LEDGER_DIRECT__REFUND_IN_PROGRESS`, und `check` antwortet
+  mit `redirect` und nur dem Angebot, ohne das Eingegangene.
+- Der Zahlungsbeleg wird an einer Bestelltransaktion nur noch unter seinem eigenen Zusatzfeld
+  geschrieben. Bisher wurden die übrigen Zusatzfelder der Transaktion mitgeschrieben, so wie sie
+  einen Moment vorher geladen worden waren, und eine Änderung dazwischen ging verloren.
 
 # 1.12.1
 - Shop zum Ausprobieren (`dev/try`): RLUSD und USDC werden einzeln eingeschaltet. Solange ein

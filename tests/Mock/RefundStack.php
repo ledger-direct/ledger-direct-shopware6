@@ -10,18 +10,24 @@ use Hardcastle\LedgerDirect\Core\Xrpl\RefundReconciler;
 use Hardcastle\LedgerDirect\Core\Xrpl\RefundService;
 use Hardcastle\LedgerDirect\Core\Xrpl\SyncThrottle;
 use Hardcastle\LedgerDirect\Core\Xrpl\XrplClient;
+use Hardcastle\LedgerDirect\Service\OrderTransactionService;
+use Hardcastle\LedgerDirect\Service\RefundBooking;
 use Hardcastle\LedgerDirect\Service\RefundFacade;
 use Hardcastle\LedgerDirect\Service\RefundNotifier;
+use Mockery;
 use Psr\Clock\ClockInterface;
 use Psr\Http\Client\ClientInterface;
 use Psr\Log\LoggerInterface;
 use Psr\SimpleCache\CacheInterface;
+use Shopware\Core\Checkout\Order\Aggregate\OrderTransaction\OrderTransactionStateHandler;
+use Shopware\Core\System\StateMachine\StateMachineRegistry;
 
 /**
  * The refund facade as services.yaml builds it, for tests that bring their
  * own tables and their own node: per chain a client, a reconciler with a
  * cache, a refund service that cancels with that reconciler, and a throttle
- * in the key space `refund`. The core's classes are the real ones.
+ * in the key space `refund`, and the booking on the same two refund
+ * services. The core's classes are the real ones.
  *
  * That the shop's container wires the same is RefundWiringTest's subject,
  * not this class's.
@@ -41,6 +47,9 @@ final class RefundStack
         LoggerInterface $logger,
         ?ClockInterface $clock = null,
         ?CacheInterface $cache = null,
+        ?OrderTransactionService $orderTransactions = null,
+        ?StateMachineRegistry $stateMachine = null,
+        ?OrderTransactionStateHandler $stateHandler = null,
     ): RefundFacade {
         $httpFactory = new HttpFactory();
         $cache ??= new InMemoryCache($clock);
@@ -51,15 +60,54 @@ final class RefundStack
         $xrplReconciler = new RefundReconciler($xrplClient, $xrplRefunds, $logger, $clock, $cache, 'XRPL');
         $xahauReconciler = new RefundReconciler($xahauClient, $xahauRefunds, $logger, $clock, $cache, 'XAHAU');
 
+        $xrplService = new RefundService($xrplClient, $xrplPayments, $xrplRefunds, $logger, $clock, 'XRPL', 'a-secret', $xrplReconciler);
+        $xahauService = new RefundService($xahauClient, $xahauPayments, $xahauRefunds, $logger, $clock, 'XAHAU', 'a-secret', $xahauReconciler);
+
         return new RefundFacade(
-            new RefundService($xrplClient, $xrplPayments, $xrplRefunds, $logger, $clock, 'XRPL', 'a-secret', $xrplReconciler),
+            $xrplService,
             $xrplReconciler,
             new SyncThrottle($cache, $logger, self::THROTTLE_SECONDS, $clock, 'XRPL', 'refund'),
-            new RefundService($xahauClient, $xahauPayments, $xahauRefunds, $logger, $clock, 'XAHAU', 'a-secret', $xahauReconciler),
+            $xahauService,
             $xahauReconciler,
             new SyncThrottle($cache, $logger, self::THROTTLE_SECONDS, $clock, 'XAHAU', 'refund'),
             $notifier,
+            new RefundBooking(
+                $xrplService,
+                $xahauService,
+                $orderTransactions ?? self::noOrderTransactions(),
+                // Without an order transaction nothing is asked of the state machine: a call fails the test.
+                $stateMachine ?? Mockery::mock(StateMachineRegistry::class),
+                $stateHandler ?? Mockery::mock(OrderTransactionStateHandler::class),
+                $logger,
+            ),
             $logger,
         );
+    }
+
+    /**
+     * For a test that is not about refunds: no refund holds an order
+     * transaction, and the scheduled pass finds nothing to look after.
+     */
+    public static function none(): RefundFacade&Mockery\MockInterface
+    {
+        /** @var RefundFacade&Mockery\MockInterface $facade */
+        $facade = Mockery::mock(RefundFacade::class);
+        $facade->shouldReceive('holding')->andReturn(null)->byDefault();
+        $facade->shouldReceive('holdOn')->andReturn(null)->byDefault();
+        $facade->shouldReceive('lookAfterWatched')->andReturn(
+            ['accounts' => 0, 'incomplete' => 0, 'executed' => 0, 'findings' => 0, 'unreachable' => 0, 'booked' => 0, 'failed' => 0]
+        )->byDefault();
+
+        return $facade;
+    }
+
+    /** A shop whose order transactions are gone: a booking finds none and says so on the refund. */
+    private static function noOrderTransactions(): OrderTransactionService
+    {
+        /** @var OrderTransactionService&Mockery\MockInterface $orderTransactions */
+        $orderTransactions = Mockery::mock(OrderTransactionService::class);
+        $orderTransactions->shouldReceive('getOrderTransactionById')->andReturn(null)->byDefault();
+
+        return $orderTransactions;
     }
 }
