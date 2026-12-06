@@ -358,6 +358,40 @@ class PaymentStateServiceTest extends TestCase
         $this->assertSame('LedgerDirect: the refunds of an order transaction could not be read, it is not set to paid', $errors[0]['message']);
     }
 
+    /**
+     * The table can be read again. The payment that could not be set to paid
+     * is on the record by then and no longer new, and nothing else arrives:
+     * the next look sets the order to paid all the same, because the refunds
+     * are asked wherever paid would be set, not only for a new payment.
+     */
+    public function testOnceTheRefundTableCanBeReadAgainTheRecordedPaymentSetsTheOrderToPaid(): void
+    {
+        $transaction = $this->transaction('open');
+        $settled = self::settled();
+
+        // The record holds the settling payment from the first look on: it is new only once.
+        $this->orderTransactionService->shouldReceive('readPaymentIntent')->with($transaction)->andReturn(self::quote(), $settled, $settled);
+        $this->orderTransactionService->shouldReceive('matchOrderTransaction')->andReturn($settled);
+        $this->orderTransactionService->shouldReceive('getOrderTransactionById')->once()->andReturn($this->transaction('paid'));
+        $this->refunds->shouldReceive('holding')->times(3)->andReturnUsing(
+            static fn () => throw new \RuntimeException('The refund table cannot be read.'),
+            static fn () => throw new \RuntimeException('The refund table cannot be read.'),
+            static fn () => null,
+        );
+        $this->refunds->shouldReceive('paymentOnHeldOrder')->never();
+        $this->stateHandler->shouldReceive('paid')->once()->with(self::TX_ID, $this->context);
+
+        $service = $this->service();
+        $first = $service->matchAndApply($transaction, $this->context);
+        $second = $service->matchAndApply($transaction, $this->context);
+        $this->assertSame('open', PaymentStateService::stateOf($first));
+        $this->assertSame('open', PaymentStateService::stateOf($second), 'still unreadable: still not paid');
+
+        $third = $service->matchAndApply($transaction, $this->context);
+
+        $this->assertSame('paid', PaymentStateService::stateOf($third));
+    }
+
     public function testReopenOnlyFromTheStatesTheCustomerIsAwayIn(): void
     {
         $this->stateHandler->shouldReceive('reopen')->twice()->with(self::TX_ID, $this->context);
