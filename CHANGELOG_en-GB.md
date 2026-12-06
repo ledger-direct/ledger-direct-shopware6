@@ -23,6 +23,14 @@
   being processed for this order. Please do not pay again."). Store API: `quote` and `refresh` answer
   409 `LEDGER_DIRECT__REFUND_IN_PROGRESS`, and `check` answers `redirect` with the quote alone,
   without what arrived.
+- In preparation for refunds, the order's "Received payments" card says for each payment what went
+  back, what is asked for and what can still go back, and lists its refunds. "Pay back" (for users
+  who may edit orders) asks for the amount, shows what the refund would be before it is created, and
+  where a refund has no destination tag asks whether the customer paid from a wallet of their own;
+  neither answer is set for you. A refund shows its payment request as a QR code and a link until
+  it is paid or withdrawn, with the account to pay from, and afterwards the transaction, what
+  differs from the request, and anything else your account paid to that destination. Opening an
+  order asks no ledger node; "Check for the payment" does, and keeps looking for ten minutes.
 - The payment record is written to an order transaction under its own custom field alone. The
   transaction's other custom fields were written back with it before, as they had been loaded a
   moment earlier, and a change made in between was lost.

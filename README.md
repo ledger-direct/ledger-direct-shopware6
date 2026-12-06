@@ -362,6 +362,12 @@ To move to a new package version: change the tag in `package.json`, run `npm ins
 `src/Resources/app/storefront/dist/` together with the stylesheet copy. A unit test compares the
 copy with the installed package.
 
+The administration takes one module from the same package, the QR code of a refund's payment
+request (`src/Resources/app/administration/package.json`). After changing the tag there, run
+`npm install` in that directory and rebuild with Shopware's `bin/build-administration.sh`; commit
+`src/Resources/public/administration/`. The build is also needed after any change to the
+administration's sources or snippets: unit tests compare the built script with them.
+
 Without JavaScript the page still works: the amount, address and tag are server-rendered, the QR
 code is drawn on the server from the same payment request, and the "Check payment now" button is a
 plain form.

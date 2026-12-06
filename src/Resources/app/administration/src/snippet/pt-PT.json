@@ -59,6 +59,156 @@
                 "issuer_frozen": "{asset} não é oferecido na finalização da compra: o emissor {issuer} congelou todas as suas trustlines.",
                 "not_checked": "Não foi possível consultar o ledger neste momento ({error}). Até lá, não são oferecidos tokens; {native} sim."
             }
+        },
+        "refund": {
+            "payBack": "Reembolsar",
+            "unreadable": "Não foi possível ler os reembolsos desta transação. Até isso ser esclarecido, nada pode ser reembolsado a partir dela.",
+            "sums": {
+                "refunded": "Reembolsado",
+                "pending": "Pedido",
+                "refundable": "Ainda reembolsável"
+            },
+            "purpose": {
+                "order_refund": "Reembolso da encomenda",
+                "surplus_return": "Devolução de um pagamento em excesso",
+                "wrong_asset_return": "Devolução de um token errado"
+            },
+            "status": {
+                "awaiting_execution": "A aguardar pagamento",
+                "executed": "Reembolsado",
+                "cancelled": "Retirado"
+            },
+            "deviation": {
+                "other_account": "Pago a partir de outra conta que não a conta de receção.",
+                "amount": "Foi pago um montante diferente do pedido.",
+                "after_cancel": "Pago depois de o reembolso ter sido retirado."
+            },
+            "finding": {
+                "destination_mismatch": "Um pagamento com a referência deste reembolso foi para outra conta:",
+                "tag_mismatch": "Um pagamento chegou ao destino sem o destination tag correto:",
+                "amount_mismatch": "Para este reembolso foi pago outro montante:",
+                "duplicate": "Este reembolso foi pago uma segunda vez:",
+                "after_cancel": "Foi feito um pagamento depois de este reembolso ter sido retirado:",
+                "paid_before": "Já tinha sido pago a este destino antes de o reembolso existir:",
+                "unreadable": "Não foi possível ler uma transação da conta pagadora para este destino:",
+                "failed_attempt": "O ledger recusou um pagamento para este reembolso ({result}):",
+                "unknown": "Uma transação diz respeito a este reembolso ({code}):"
+            },
+            "cancel": {
+                "executed": "Não retirado: o reembolso foi pago entretanto.",
+                "not_verified": "Não retirado: não foi possível ler o ledger até ao fim, pelo que ninguém sabe se o reembolso foi pago. Tente novamente daqui a pouco.",
+                "conflict": "O reembolso mudou enquanto era retirado. Tente novamente."
+            },
+            "request": {
+                "createdBy": "Criado por {user} em {date}",
+                "reason": "Motivo",
+                "destinationEntered": "O destino foi introduzido por {user} em {date}. Não provém do pagamento.",
+                "withoutTagConfirmed": "Sem destination tag, confirmado pelo mesmo utilizador.",
+                "how": "Leia o código com a wallet da conta pagadora, ou abra aí a ligação, e assine o pagamento. A loja não envia nada por si.",
+                "qrLabel": "Pedido de pagamento do reembolso",
+                "payingAccount": "Pagar a partir de",
+                "destination": "Destino",
+                "destinationTag": "Destination tag",
+                "noTag": "nenhum",
+                "amount": "Montante",
+                "copy": "Copiar",
+                "copied": "Copiado",
+                "copyLink": "Copiar ligação",
+                "check": "Verificar o pagamento",
+                "watching": "A verificar o pagamento …",
+                "ledgerUnreachable": "Não foi possível ler o ledger até ao fim. O reembolso pode estar pago sem que isso já apareça aqui.",
+                "delivered": "Chegado",
+                "executedAt": "Pago em",
+                "deviations": "Difere do pedido",
+                "stateUnchanged": "Este reembolso não alterou o estado de pagamento da encomenda ({note}).",
+                "booked": "Registado na encomenda. Recarregue a página para ver o estado de pagamento atual da encomenda.",
+                "failed": "O pedido falhou. Tente novamente.",
+                "attachLabel": "Pago de outra forma? Indique a transação",
+                "attachPlaceholder": "Hash da transação",
+                "attach": "Atribuir",
+                "cancel": "Retirar reembolso",
+                "cancelQuestion": "Retirar este reembolso? Antes disso o ledger é lido.",
+                "cancelConfirm": "Retirar",
+                "cancelKeep": "Manter"
+            },
+            "dialog": {
+                "title": "Reembolsar um pagamento",
+                "payment": "{amount} {asset} recebidos de",
+                "noSending": "A loja não envia nada. Recebe um pedido de pagamento que assina na wallet da sua conta de receção.",
+                "purpose": "O que é reembolsado",
+                "upTo": "até {amount} {asset}",
+                "amount": "Quanto",
+                "everything": "Tudo o que ainda pode ser devolvido",
+                "inAsset": "Em {asset}",
+                "inCurrency": "Em {currency}, convertido à taxa da encomenda",
+                "reason": "Motivo (opcional, interno)",
+                "previewTitle": "O que seria criado",
+                "sourceTag": "Source tag do pagamento",
+                "sourceTagHint": "(apenas uma indicação; não é usado como destination tag)",
+                "choiceQuestion": "O cliente pagou a partir de uma wallet própria?",
+                "choiceWhy": "Este reembolso não tem destination tag. Numa exchange o dinheiro chegaria e não pertenceria a ninguém. A sua resposta fica registada com o seu nome.",
+                "choiceConfirmed": "Sim, o cliente confirmou que é a sua própria wallet",
+                "choiceUnknown": "Não sei",
+                "askTheCustomer": "Peça então ao cliente um endereço e um destination tag para o reembolso. Agora não é criado nenhum reembolso.",
+                "failed": "O pedido falhou. Tente novamente.",
+                "close": "Fechar",
+                "check": "Verificar",
+                "create": "Criar pedido de pagamento"
+            },
+            "notice": {
+                "unknown": "O pedido não foi aceite ({code}).",
+                "source_not_found": "O pagamento não foi encontrado no ledger.",
+                "purpose_not_allowed": "Este pagamento não pode ser reembolsado para esse fim.",
+                "amount_invalid": "O montante não é legível. Use algarismos e um ponto como separador decimal, sem mais casas decimais do que o ativo tem.",
+                "amount_exceeds_refundable": "O montante excede o que ainda pode ser devolvido deste pagamento ({refundable}).",
+                "amount_exceeds_surplus": "O montante excede o excesso que ainda pode ser devolvido ({surplus}).",
+                "fiat_basis_mismatch": "O valor da encomenda já não corresponde à cotação para a qual foi pago. Introduza o montante no ativo.",
+                "duplicate_open_refund": "Já existe um reembolso aberto com o mesmo destino, tag e montante.",
+                "conflict": "No mesmo momento chegou outro pedido para este pagamento. Verifique novamente.",
+                "ledger_unavailable": "Não foi possível consultar o ledger neste momento ({error}). Tente novamente daqui a pouco.",
+                "destination_invalid": "O destino não é um endereço de conta válido.",
+                "destination_is_paying_account": "O destino é a sua própria conta de receção.",
+                "destination_is_issuer": "O destino é o emissor do token.",
+                "tag_required": "A conta de destino exige um destination tag.",
+                "tag_invalid": {
+                    "default": "O destination tag não é válido.",
+                    "not_a_tag": "O destination tag não é um número inteiro entre 0 e 4294967295.",
+                    "repetition_differs": "As duas introduções do destination tag diferem.",
+                    "tag_without_destination": "Foi introduzido um destination tag sem destino."
+                },
+                "sender_may_be_shared": {
+                    "default": "A conta de onde veio o pagamento é talvez partilhada por muitos clientes. Nenhum reembolso sem destination tag.",
+                    "requires_tag": "A conta de onde veio o pagamento exige um destination tag: talvez seja partilhada por muitos clientes, como numa exchange. Sem tag, o dinheiro chegaria lá e não pertenceria a ninguém. Peça ao cliente um endereço e um destination tag.",
+                    "source_unreadable": "Não foi possível ler o pagamento no ledger, pelo que ninguém pode dizer se veio de uma conta partilhada. Nenhum reembolso sem destination tag.",
+                    "source_tag": "O pagamento trazia um source tag: veio provavelmente de uma conta que muitos clientes partilham, como numa exchange. Nenhum reembolso sem destination tag. Peça ao cliente um endereço e um destination tag."
+                },
+                "confirmation_required": "Sem destination tag, o reembolso precisa da sua confirmação de que o cliente pagou a partir de uma wallet própria.",
+                "destination_not_activated": "A conta de destino não existe no ledger.",
+                "destination_deposit_auth": "O destino aceita apenas pagamentos de remetentes que autorizou. O pagamento pode ser recusado.",
+                "trustline_missing": "O destino não tem trust line para este token; o pagamento seria recusado.",
+                "trustline_not_authorized": "O emissor não autorizou a trust line do destino; o pagamento seria recusado.",
+                "trustline_frozen": "A trust line do destino está congelada. O pagamento pode ser recusado.",
+                "trustline_full": "A trust line do destino atingiu o seu limite; o pagamento seria recusado.",
+                "issuer_frozen": "O emissor congelou o token; o pagamento seria recusado.",
+                "transfer_fee": "O emissor cobra uma taxa de transferência. Uma wallet que envie exatamente o montante pedido não consegue pagar este pedido.",
+                "paid_across_assets": "O cliente pagou com outro ativo através do mercado do ledger. O reembolso é feito no ativo que a loja recebeu; o cliente precisa de uma trust line para ele.",
+                "check_tag_in_wallet": "O destino não impõe o destination tag. Verifique o tag na wallet antes de assinar.",
+                "paid_before": "A sua conta já enviou um pagamento a este destino desde aquele que é reembolsado. Talvez tenha sido reembolsado à mão: indique então essa transação em vez de pagar outra vez.",
+                "prior_payments_not_checked": "Não foi possível ler os pagamentos da sua conta desde então. Pode existir um pagamento anterior para este destino.",
+                "refund_not_found": "O reembolso já não existe.",
+                "already_executed": "O reembolso já está pago.",
+                "transaction_not_found": "O ledger não conhece nenhuma transação com esse hash.",
+                "transaction_not_validated": "A transação ainda não está validada. Tente novamente daqui a pouco.",
+                "transaction_failed": "O ledger recusou essa transação ({result}).",
+                "transaction_mismatch": {
+                    "default": "Essa transação não pagou este reembolso.",
+                    "type": "Essa transação não é um pagamento.",
+                    "destination": "Essa transação não foi para o destino do reembolso.",
+                    "tag": "Essa transação não traz o destination tag do reembolso.",
+                    "asset": "Essa transação não está no ativo do reembolso."
+                },
+                "transaction_already_assigned": "Essa transação já pagou outro reembolso."
+            }
         }
     }
 }

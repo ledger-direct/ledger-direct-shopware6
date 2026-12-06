@@ -59,6 +59,156 @@
                 "issuer_frozen": "{asset} wordt bij het afrekenen niet aangeboden: de uitgever {issuer} heeft al zijn trustlines bevroren.",
                 "not_checked": "De ledger kon zojuist niet worden bevraagd ({error}). Tot dat weer lukt, worden geen tokens aangeboden; {native} wel."
             }
+        },
+        "refund": {
+            "payBack": "Terugbetalen",
+            "unreadable": "De terugbetalingen van deze transactie konden niet worden gelezen. Tot dat is uitgezocht, kan er niets van worden terugbetaald.",
+            "sums": {
+                "refunded": "Terugbetaald",
+                "pending": "Aangevraagd",
+                "refundable": "Nog terug te betalen"
+            },
+            "purpose": {
+                "order_refund": "Terugbetaling van de bestelling",
+                "surplus_return": "Teruggave van een te hoge betaling",
+                "wrong_asset_return": "Teruggave van een verkeerd token"
+            },
+            "status": {
+                "awaiting_execution": "Wacht op betaling",
+                "executed": "Terugbetaald",
+                "cancelled": "Ingetrokken"
+            },
+            "deviation": {
+                "other_account": "Betaald vanaf een ander account dan het ontvangstaccount.",
+                "amount": "Er is een ander bedrag betaald dan gevraagd.",
+                "after_cancel": "Betaald nadat de terugbetaling was ingetrokken."
+            },
+            "finding": {
+                "destination_mismatch": "Een betaling met de referentie van deze terugbetaling ging naar een ander account:",
+                "tag_mismatch": "Een betaling ging zonder de juiste destination tag naar de bestemming:",
+                "amount_mismatch": "Voor deze terugbetaling is een ander bedrag betaald:",
+                "duplicate": "Deze terugbetaling is een tweede keer betaald:",
+                "after_cancel": "Er is betaald nadat deze terugbetaling was ingetrokken:",
+                "paid_before": "Naar deze bestemming is al betaald voordat de terugbetaling bestond:",
+                "unreadable": "Een transactie van het betalende account naar deze bestemming kon niet worden gelezen:",
+                "failed_attempt": "Het ledger heeft een betaling voor deze terugbetaling geweigerd ({result}):",
+                "unknown": "Een transactie betreft deze terugbetaling ({code}):"
+            },
+            "cancel": {
+                "executed": "Niet ingetrokken: de terugbetaling is intussen betaald.",
+                "not_verified": "Niet ingetrokken: het ledger kon niet tot het einde worden gelezen, dus niemand weet of de terugbetaling is betaald. Probeer het zo opnieuw.",
+                "conflict": "De terugbetaling is tijdens het intrekken gewijzigd. Probeer het opnieuw."
+            },
+            "request": {
+                "createdBy": "Aangemaakt door {user} op {date}",
+                "reason": "Reden",
+                "destinationEntered": "De bestemming is ingevoerd door {user} op {date}. Ze komt niet uit de betaling.",
+                "withoutTagConfirmed": "Zonder destination tag, bevestigd door dezelfde gebruiker.",
+                "how": "Scan de code met de wallet van het betalende account, of open de link daar, en onderteken de betaling. De winkel verstuurt zelf niets.",
+                "qrLabel": "Betaalverzoek van de terugbetaling",
+                "payingAccount": "Betalen vanaf",
+                "destination": "Bestemming",
+                "destinationTag": "Destination tag",
+                "noTag": "geen",
+                "amount": "Bedrag",
+                "copy": "Kopiëren",
+                "copied": "Gekopieerd",
+                "copyLink": "Link kopiëren",
+                "check": "Naar de betaling kijken",
+                "watching": "Kijkt naar de betaling …",
+                "ledgerUnreachable": "Het ledger kon niet tot het einde worden gelezen. De terugbetaling kan betaald zijn zonder dat het hier al staat.",
+                "delivered": "Aangekomen",
+                "executedAt": "Betaald op",
+                "deviations": "Wijkt af van het verzoek",
+                "stateUnchanged": "De betaalstatus van de bestelling is door deze terugbetaling niet gewijzigd ({note}).",
+                "booked": "Bij de bestelling genoteerd. Laad de pagina opnieuw om de actuele betaalstatus van de bestelling te zien.",
+                "failed": "Het verzoek is mislukt. Probeer het opnieuw.",
+                "attachLabel": "Anders betaald? Noem de transactie",
+                "attachPlaceholder": "Hash van de transactie",
+                "attach": "Toewijzen",
+                "cancel": "Terugbetaling intrekken",
+                "cancelQuestion": "Deze terugbetaling intrekken? Eerst wordt het ledger gelezen.",
+                "cancelConfirm": "Intrekken",
+                "cancelKeep": "Behouden"
+            },
+            "dialog": {
+                "title": "Betaling terugbetalen",
+                "payment": "{amount} {asset} ontvangen van",
+                "noSending": "De winkel verstuurt niets. U krijgt een betaalverzoek dat u ondertekent in de wallet van uw ontvangstaccount.",
+                "purpose": "Wat wordt terugbetaald",
+                "upTo": "tot {amount} {asset}",
+                "amount": "Hoeveel",
+                "everything": "Alles wat nog terug kan",
+                "inAsset": "Als bedrag in {asset}",
+                "inCurrency": "In {currency}, omgerekend tegen de koers van de bestelling",
+                "reason": "Reden (optioneel, intern)",
+                "previewTitle": "Wat zou worden aangemaakt",
+                "sourceTag": "Source tag van de betaling",
+                "sourceTagHint": "(alleen een aanwijzing; hij wordt niet als destination tag gebruikt)",
+                "choiceQuestion": "Heeft de klant vanuit een eigen wallet betaald?",
+                "choiceWhy": "Deze terugbetaling heeft geen destination tag. Bij een exchange zou het geld aankomen en van niemand zijn. Uw antwoord wordt met uw naam vastgelegd.",
+                "choiceConfirmed": "Ja, de klant heeft bevestigd dat het zijn eigen wallet is",
+                "choiceUnknown": "Dat weet ik niet",
+                "askTheCustomer": "Vraag de klant dan om een adres en een destination tag voor de terugbetaling. Er wordt nu geen terugbetaling aangemaakt.",
+                "failed": "Het verzoek is mislukt. Probeer het opnieuw.",
+                "close": "Sluiten",
+                "check": "Controleren",
+                "create": "Betaalverzoek aanmaken"
+            },
+            "notice": {
+                "unknown": "Het verzoek is niet aanvaard ({code}).",
+                "source_not_found": "De betaling is niet gevonden op het ledger.",
+                "purpose_not_allowed": "Deze betaling kan voor dit doel niet worden terugbetaald.",
+                "amount_invalid": "Het bedrag is niet leesbaar. Gebruik cijfers en een punt als decimaalteken, met niet meer decimalen dan het asset heeft.",
+                "amount_exceeds_refundable": "Het bedrag is hoger dan wat van deze betaling nog terug kan ({refundable}).",
+                "amount_exceeds_surplus": "Het bedrag is hoger dan het teveel betaalde dat nog kan worden teruggegeven ({surplus}).",
+                "fiat_basis_mismatch": "De waarde van de bestelling past niet meer bij de offerte waarop is betaald. Voer het bedrag in het asset in.",
+                "duplicate_open_refund": "Er bestaat al een open terugbetaling met dezelfde bestemming, tag en hetzelfde bedrag.",
+                "conflict": "Op hetzelfde moment kwam er nog een verzoek voor deze betaling binnen. Controleer opnieuw.",
+                "ledger_unavailable": "Het ledger kon zojuist niet worden geraadpleegd ({error}). Probeer het zo opnieuw.",
+                "destination_invalid": "De bestemming is geen geldig accountadres.",
+                "destination_is_paying_account": "De bestemming is uw eigen ontvangstaccount.",
+                "destination_is_issuer": "De bestemming is de uitgever van het token.",
+                "tag_required": "Het bestemmingsaccount vereist een destination tag.",
+                "tag_invalid": {
+                    "default": "De destination tag is niet geldig.",
+                    "not_a_tag": "De destination tag is geen geheel getal tussen 0 en 4294967295.",
+                    "repetition_differs": "De twee invoeren van de destination tag verschillen.",
+                    "tag_without_destination": "Er is een destination tag ingevoerd zonder bestemming."
+                },
+                "sender_may_be_shared": {
+                    "default": "Het account waar de betaling vandaan kwam, wordt mogelijk door veel klanten gedeeld. Geen terugbetaling zonder destination tag.",
+                    "requires_tag": "Het account waar de betaling vandaan kwam, vereist een destination tag: mogelijk delen veel klanten het, zoals bij een exchange. Zonder tag zou het geld daar aankomen en van niemand zijn. Vraag de klant om een adres en een destination tag.",
+                    "source_unreadable": "De betaling kon niet van het ledger worden gelezen, dus niemand kan zeggen of ze van een gedeeld account kwam. Geen terugbetaling zonder destination tag.",
+                    "source_tag": "De betaling droeg een source tag: ze kwam waarschijnlijk van een account dat veel klanten delen, zoals bij een exchange. Geen terugbetaling zonder destination tag. Vraag de klant om een adres en een destination tag."
+                },
+                "confirmation_required": "Zonder destination tag heeft de terugbetaling uw bevestiging nodig dat de klant vanuit een eigen wallet heeft betaald.",
+                "destination_not_activated": "Het bestemmingsaccount bestaat niet op het ledger.",
+                "destination_deposit_auth": "De bestemming aanvaardt alleen betalingen van afzenders die ze heeft toegelaten. De betaling wordt mogelijk geweigerd.",
+                "trustline_missing": "De bestemming heeft geen trust line voor dit token; de betaling zou worden geweigerd.",
+                "trustline_not_authorized": "De uitgever heeft de trust line van de bestemming niet geautoriseerd; de betaling zou worden geweigerd.",
+                "trustline_frozen": "De trust line van de bestemming is bevroren. De betaling wordt mogelijk geweigerd.",
+                "trustline_full": "De trust line van de bestemming heeft haar limiet bereikt; de betaling zou worden geweigerd.",
+                "issuer_frozen": "De uitgever heeft het token bevroren; de betaling zou worden geweigerd.",
+                "transfer_fee": "De uitgever rekent transferkosten. Een wallet die precies het gevraagde bedrag verstuurt, kan dit verzoek niet betalen.",
+                "paid_across_assets": "De klant heeft via de beurs van het ledger met een ander asset betaald. Terugbetaald wordt in het asset dat de winkel heeft gekregen; de klant heeft daarvoor een trust line nodig.",
+                "check_tag_in_wallet": "De bestemming dwingt de destination tag niet af. Controleer de tag in de wallet voordat u ondertekent.",
+                "paid_before": "Uw account heeft sinds de betaling die wordt terugbetaald al naar deze bestemming betaald. Mogelijk is er handmatig terugbetaald: noem dan die transactie in plaats van opnieuw te betalen.",
+                "prior_payments_not_checked": "De betalingen van uw account sindsdien konden niet worden gelezen. Er kan een eerdere betaling naar deze bestemming bestaan.",
+                "refund_not_found": "De terugbetaling bestaat niet meer.",
+                "already_executed": "De terugbetaling is al betaald.",
+                "transaction_not_found": "Het ledger kent geen transactie met deze hash.",
+                "transaction_not_validated": "De transactie is nog niet gevalideerd. Probeer het zo opnieuw.",
+                "transaction_failed": "Het ledger heeft deze transactie geweigerd ({result}).",
+                "transaction_mismatch": {
+                    "default": "Deze transactie heeft deze terugbetaling niet betaald.",
+                    "type": "Deze transactie is geen betaling.",
+                    "destination": "Deze transactie ging niet naar de bestemming van de terugbetaling.",
+                    "tag": "Deze transactie draagt niet de destination tag van de terugbetaling.",
+                    "asset": "Deze transactie is niet in het asset van de terugbetaling."
+                },
+                "transaction_already_assigned": "Deze transactie heeft al een andere terugbetaling betaald."
+            }
         }
     }
 }
