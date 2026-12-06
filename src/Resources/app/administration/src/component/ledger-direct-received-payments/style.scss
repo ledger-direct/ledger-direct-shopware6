@@ -56,6 +56,19 @@
         }
     }
 
+    &__refunds td {
+        border-top: 0;
+        padding-top: 0;
+    }
+
+    &__refund-sums {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        color: var(--color-text-secondary-default, #52667a);
+    }
+
     &__other-asset {
         color: var(--color-text-critical-default, #de294c);
     }

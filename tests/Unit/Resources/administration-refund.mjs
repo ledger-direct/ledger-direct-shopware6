@@ -1,0 +1,796 @@
+/**
+ * Runs the administration's two refund components: the dialog that asks for
+ * a refund and the tile that shows one. What they must hold to is decided by
+ * what their methods and computed values do, and reading the source for a
+ * pattern would not say. So the components' own code is run, as
+ * administration-load-order.mjs does it: each definition is taken from its
+ * index.js as the source registers it, and its methods and computed values
+ * run on a plain object that holds what they touch. No Vue, no browser, no
+ * package; plain Node.
+ *
+ *   node administration-refund.mjs      exit 0 when every case holds
+ *
+ * AdministrationRefundTest runs it with the PHPUnit suite.
+ */
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const COMPONENTS = join(dirname(fileURLToPath(import.meta.url)), '../../../src/Resources/app/administration/src/component');
+
+const DIALOG = 'ledger-direct-refund-dialog';
+const TILE = 'ledger-direct-refund-request';
+const CARD = 'ledger-direct-received-payments';
+
+/** The timers a component started and has not stopped. */
+const timers = new Set();
+let now = 1_800_000_000_000;
+
+function definitionOf(name) {
+    const source = readFileSync(join(COMPONENTS, name, 'index.js'), 'utf8')
+        .replace(/^import template from '[^']+';$/m, "const template = '';")
+        .replace(/^import '[^']+';$/gm, '');
+    let definition = null;
+    const shopware = {
+        Component: {
+            register(registered, options) {
+                if (registered === name) {
+                    definition = options;
+                }
+            },
+        },
+        Filter: { getByName: () => null },
+    };
+    const setIntervalFake = (callback) => {
+        const timer = { callback };
+        timers.add(timer);
+
+        return timer;
+    };
+    const clearIntervalFake = (timer) => { timers.delete(timer); };
+    const dateFake = { now: () => now };
+
+    // eslint-disable-next-line no-new-func
+    new Function('Shopware', 'setInterval', 'clearInterval', 'Date', source)(shopware, setIntervalFake, clearIntervalFake, dateFake);
+    assert.ok(definition, `${name}: the source registered no component of that name`);
+
+    return definition;
+}
+
+function deferred() {
+    const answer = {};
+    answer.promise = new Promise((resolve, reject) => {
+        answer.resolve = resolve;
+        answer.reject = reject;
+    });
+
+    return answer;
+}
+
+/** Lets everything that waits on an answer run before the next step. */
+const settled = () => new Promise((resolve) => { setImmediate(resolve); });
+
+/** A service whose every call is noted and answered when the case says so. */
+function service(methods) {
+    const calls = [];
+    const stub = {
+        calls,
+        /** The answer of the newest call, to settle. */
+        last() {
+            return calls[calls.length - 1].answer;
+        },
+        refusalOf(error) {
+            const data = error && error.response ? error.response.data : null;
+
+            return data && data.error === 'refund_refused' ? data.notices : null;
+        },
+    };
+
+    for (const method of methods) {
+        stub[method] = (...args) => {
+            const answer = deferred();
+            calls.push({ method, args, answer });
+
+            return answer.promise;
+        };
+    }
+
+    return stub;
+}
+
+/** The component as Vue would hold it after created(): props, data, computed values as getters, methods. */
+function mount(name, props, extra) {
+    const definition = definitionOf(name);
+    const emitted = [];
+    const instance = Object.create(definition.methods);
+
+    Object.assign(instance, props, extra, {
+        $emit(event, payload) {
+            emitted.push({ event, payload });
+        },
+        $refs: {},
+    });
+
+    for (const [key, compute] of Object.entries(definition.computed ?? {})) {
+        Object.defineProperty(instance, key, { get: () => compute.call(instance), enumerable: true });
+    }
+
+    Object.assign(instance, definition.data.call(instance));
+    definition.created.call(instance);
+
+    return { instance, emitted, definition };
+}
+
+const HASH = 'A'.repeat(64);
+
+/** A row of the received payments: 40 XRP in the quoted asset, with what can go back from it. */
+function payment(limits = { order_refund: '40' }, quotedAsset = true) {
+    return {
+        hash: HASH,
+        sender: 'rSender',
+        quotedAsset,
+        amount: { value: '40', asset: 'XRP', issuer: null },
+        refunds: { refunded: '0', pending: '0', refundable: '40', limits, requests: [] },
+    };
+}
+
+function dialog(row = payment()) {
+    const refunds = service(['preview', 'create']);
+    const mounted = mount(DIALOG, { orderTransactionId: 'order-transaction', payment: row, quoteCurrency: 'EUR' }, { ledgerDirectRefundService: refunds });
+
+    return { ...mounted, refunds };
+}
+
+const allowed = (overrides = {}) => ({
+    allowed: true,
+    notices: [],
+    amount: { value: '10', currency: null, issuer: null },
+    limit: '40',
+    destination: 'rSender',
+    destination_tag: null,
+    destination_origin: 'sender',
+    paying_account: 'rMerchant',
+    needs_own_wallet_confirmation: false,
+    source_tag: null,
+    ...overrides,
+});
+
+const needsWord = () => allowed({
+    allowed: false,
+    needs_own_wallet_confirmation: true,
+    notices: [{ code: 'confirmation_required', blocks: true, context: { destination: 'rSender' } }],
+});
+
+/** A refund as the routes answer it. */
+function refund(overrides = {}) {
+    return {
+        id: 'a'.repeat(32),
+        status: 'awaiting_execution',
+        purpose: 'order_refund',
+        version: 1,
+        amount: '10',
+        asset: { native: true, currency: 'XRP', issuer: null },
+        destination: { account: 'rSender', tag: null, origin: 'sender', attestation: null },
+        booking: { claimed_until: null, booked_at: null, note: null },
+        execution: null,
+        findings: [],
+        ...overrides,
+    };
+}
+
+const URI = 'https://xrpl.to/pay?to=rSender&amount=10';
+
+function tile(request = { refund: refund(), paymentUri: URI }, props = {}) {
+    const refunds = service(['status', 'cancel', 'attach']);
+    const drawn = [];
+    const mounted = mount(TILE, { request, explorerBase: '', canEdit: true, watchFromStart: false, ...props }, {
+        ledgerDirectRefundService: refunds,
+        ledgerDirectQrService: { render(root) { drawn.push(root.uri); } },
+    });
+
+    return { ...mounted, refunds, drawn };
+}
+
+/** The received-payments card with its first load answered: one transaction with one payment. */
+async function card(acl = { can: () => true }) {
+    const payments = service(['payments', 'refresh']);
+    const mounted = mount(CARD, { orderId: 'order' }, { ledgerDirectReceivedPaymentsService: payments, acl });
+    payments.last().resolve({ transactions: [{ orderTransactionId: 'order-transaction', payments: [payment()] }] });
+    await settled();
+
+    return { ...mounted, payments };
+}
+
+const cases = {
+    /* ---------- the card ---------- */
+
+    'card: "pay back" is for who may change orders, and for a payment the server names something to pay back from': async () => {
+        const allowedToEdit = [];
+        const { instance } = await card({ can(privilege) { allowedToEdit.push(privilege); return privilege === 'order.editor'; } });
+
+        assert.equal(instance.canRefund, true);
+        assert.deepEqual(allowedToEdit, ['order.editor']);
+        assert.equal((await card({ can: () => false })).instance.canRefund, false);
+
+        assert.equal(instance.refundable(payment()), true);
+        assert.equal(instance.refundable(payment({})), false, 'nothing can go back any more');
+        assert.equal(instance.refundable({ ...payment(), refunds: null }), false, 'a chain without refunds, or a payment the core does not count');
+    },
+
+    'card: a refund created here is on the list at once, and its tile is the one that watches': async () => {
+        const { instance, payments } = await card();
+        instance.openRefund({ orderTransactionId: 'order-transaction' }, payment());
+        assert.equal(instance.refunding.payment.hash, HASH);
+
+        const reloading = instance.onRefundCreated({ refund: refund(), paymentUri: URI });
+        assert.equal(instance.refunding, null, 'the dialog is closed');
+        assert.equal(instance.justCreated, 'a'.repeat(32));
+        assert.equal(instance.isLoading, false, 'the rows stay on the screen while the list is read again');
+        assert.equal(payments.calls[1].method, 'payments', 'read from the shop, no node asked');
+
+        const withRequest = { ...payment(), refunds: { ...payment().refunds, requests: [{ refund: refund(), paymentUri: URI }] } };
+        payments.last().resolve({ transactions: [{ orderTransactionId: 'order-transaction', payments: [withRequest] }] });
+        await reloading;
+        assert.equal(instance.transactions[0].payments[0].refunds.requests.length, 1);
+    },
+
+    'card: what a tile learned makes the list read again and tells the payment card above': async () => {
+        const { instance, payments, emitted } = await card();
+        const done = instance.onRefundChanged();
+
+        assert.deepEqual(emitted, [], 'not before the list is read');
+        assert.equal(payments.calls[1].method, 'payments');
+        payments.last().resolve({ transactions: [] });
+        await done;
+
+        assert.deepEqual(emitted.map((entry) => entry.event), ['refreshed']);
+        assert.deepEqual(instance.transactions, []);
+    },
+
+    'card: a list read again that answers late does not replace a newer one, and one that fails leaves the rows': async () => {
+        const { instance, payments } = await card();
+        instance.reload();
+        const early = payments.last();
+        instance.reload();
+        payments.last().resolve({ transactions: [{ orderTransactionId: 'newer', payments: [] }] });
+        await settled();
+        early.resolve({ transactions: [{ orderTransactionId: 'older', payments: [] }] });
+        await settled();
+        assert.equal(instance.transactions[0].orderTransactionId, 'newer');
+
+        instance.reload();
+        payments.last().reject({ response: { status: 500 } });
+        await settled();
+        assert.equal(instance.transactions[0].orderTransactionId, 'newer');
+        assert.equal(instance.failed, false);
+    },
+
+    /* ---------- the dialog ---------- */
+
+    'dialog: the only purpose is set, and of several none is chosen for the merchant': async () => {
+        assert.equal(dialog().instance.purpose, 'order_refund');
+        assert.equal(dialog(payment({ order_refund: '40', surplus_return: '10' })).instance.purpose, null);
+    },
+
+    'dialog: no amount is chosen for the merchant, and nothing can be checked before one is': async () => {
+        const { instance } = dialog();
+
+        assert.equal(instance.amountMode, null);
+        assert.equal(instance.canCheck, false);
+
+        instance.amountMode = 'token';
+        assert.equal(instance.canCheck, false, 'an amount in the asset has to be typed');
+        instance.amount = '10';
+        assert.equal(instance.canCheck, true);
+
+        instance.amountMode = 'everything';
+        instance.amount = '';
+        assert.equal(instance.canCheck, true);
+    },
+
+    'dialog: what was typed leaves as text, as it was typed': async () => {
+        const { instance, refunds } = dialog();
+        instance.amountMode = 'token';
+        instance.amount = '10,5';
+        instance.reason = '';
+        instance.check();
+
+        const [body] = refunds.calls[0].args;
+        assert.deepEqual({ ...body }, {
+            orderTransactionId: 'order-transaction',
+            sourceHash: HASH,
+            purpose: 'order_refund',
+            amount: '10,5',
+            fiatAmount: null,
+            everything: false,
+            ownWalletConfirmed: false,
+            reason: null,
+        });
+        assert.equal(typeof body.amount, 'string', 'a number would be refused by the route, and would not be what was typed');
+    },
+
+    'dialog: an amount in the shop currency is sent as that, and "everything" sends no amount': async () => {
+        const { instance, refunds } = dialog();
+        instance.amountMode = 'fiat';
+        instance.fiatAmount = '25.00';
+        instance.amount = '7';
+        instance.check();
+        assert.equal(refunds.calls[0].args[0].fiatAmount, '25.00');
+        assert.equal(refunds.calls[0].args[0].amount, null, 'what stands in the other field is not sent');
+
+        instance.amountMode = 'everything';
+        instance.check();
+        const [body] = refunds.calls[1].args;
+        assert.deepEqual([body.amount, body.fiatAmount, body.everything], [null, null, true]);
+    },
+
+    'dialog: an amount in the shop currency is offered for a refund of the order only': async () => {
+        assert.equal(dialog().instance.fiatPossible, true);
+        assert.equal(dialog(payment({ wrong_asset_return: '25' }, false)).instance.fiatPossible, false);
+
+        const { instance } = dialog(payment({ order_refund: '40', surplus_return: '10' }));
+        instance.purpose = 'order_refund';
+        instance.amountMode = 'fiat';
+        instance.purpose = 'surplus_return';
+        instance.purposeChanged();
+        assert.equal(instance.amountMode, null, 'the amount mode that is no longer offered is not left chosen');
+    },
+
+    'dialog: what is created is the body that was checked, not what the form holds now': async () => {
+        const { instance, refunds, emitted } = dialog();
+        instance.amountMode = 'token';
+        instance.amount = '10';
+        instance.check();
+        const [checkedBody] = refunds.calls[0].args;
+        refunds.last().resolve({ preview: allowed() });
+        await settled();
+
+        assert.equal(instance.canCreate, true);
+        // The field changes without the form saying so, as a late keystroke would.
+        instance.amount = '39';
+        instance.create();
+
+        assert.equal(refunds.calls[1].method, 'create');
+        assert.equal(refunds.calls[1].args[0], checkedBody, 'the very object the preview was asked with');
+        assert.throws(() => { checkedBody.amount = '39'; }, TypeError, 'and it cannot be changed after the check');
+
+        refunds.last().resolve({ refund: refund(), paymentUri: URI });
+        await settled();
+        assert.deepEqual(emitted, [{ event: 'created', payload: { refund: refund(), paymentUri: URI } }]);
+    },
+
+    'dialog: a change to the form throws the preview and the choice away': async () => {
+        const { instance, refunds } = dialog();
+        instance.amountMode = 'everything';
+        instance.check();
+        refunds.last().resolve({ preview: needsWord() });
+        await settled();
+        instance.choose('confirmed');
+        refunds.last().resolve({ preview: allowed() });
+        await settled();
+        assert.equal(instance.canCreate, true);
+
+        instance.changed();
+
+        assert.equal(instance.checked, null);
+        assert.equal(instance.choice, null);
+        assert.equal(instance.canCreate, false);
+        instance.create();
+        assert.equal(refunds.calls.filter((call) => call.method === 'create').length, 0, 'nothing is created without a check');
+    },
+
+    'dialog: where the core asks for the merchant\'s word, neither answer is set and nothing can be created': async () => {
+        const { instance, refunds } = dialog();
+        instance.amountMode = 'everything';
+        instance.check();
+        assert.equal(refunds.calls[0].args[0].ownWalletConfirmed, false, 'the first check never carries the confirmation');
+        refunds.last().resolve({ preview: needsWord() });
+        await settled();
+
+        assert.equal(instance.asksForChoice, true);
+        assert.equal(instance.choice, null);
+        assert.equal(instance.canCreate, false);
+        assert.deepEqual(instance.blocking, [], 'the missing confirmation is asked for below, not listed as an error');
+    },
+
+    'dialog: "confirmed" is checked again with the confirmation, and that body is created': async () => {
+        const { instance, refunds } = dialog();
+        instance.amountMode = 'everything';
+        instance.check();
+        refunds.last().resolve({ preview: needsWord() });
+        await settled();
+
+        instance.choose('confirmed');
+        assert.equal(refunds.calls[1].method, 'preview');
+        assert.equal(refunds.calls[1].args[0].ownWalletConfirmed, true);
+        assert.equal(instance.canCreate, false, 'not before the server has answered the confirmed request');
+        refunds.last().resolve({ preview: allowed() });
+        await settled();
+
+        assert.equal(instance.asksForChoice, true, 'the choice stays on the screen as it was made');
+        assert.equal(instance.choice, 'confirmed');
+        instance.create();
+        assert.equal(refunds.calls[2].args[0].ownWalletConfirmed, true);
+        assert.equal(refunds.calls[2].args[0], refunds.calls[1].args[0]);
+    },
+
+    'dialog: "I don\'t know" creates nothing': async () => {
+        const { instance, refunds } = dialog();
+        instance.amountMode = 'everything';
+        instance.check();
+        refunds.last().resolve({ preview: needsWord() });
+        await settled();
+
+        instance.choose('unknown');
+        assert.equal(refunds.calls[1].args[0].ownWalletConfirmed, false);
+        refunds.last().resolve({ preview: needsWord() });
+        await settled();
+
+        assert.equal(instance.choice, 'unknown');
+        assert.equal(instance.canCreate, false);
+        instance.create();
+        assert.equal(refunds.calls.filter((call) => call.method === 'create').length, 0);
+    },
+
+    'dialog: taking the confirmation back is checked again without it': async () => {
+        const { instance, refunds } = dialog();
+        instance.amountMode = 'everything';
+        instance.check();
+        refunds.last().resolve({ preview: needsWord() });
+        await settled();
+        instance.choose('confirmed');
+        refunds.last().resolve({ preview: allowed() });
+        await settled();
+
+        instance.choose('unknown');
+        assert.equal(instance.canCreate, false, 'not while the unconfirmed request is under way');
+        refunds.last().resolve({ preview: needsWord() });
+        await settled();
+
+        assert.equal(instance.checked.body.ownWalletConfirmed, false);
+        assert.equal(instance.canCreate, false);
+    },
+
+    'dialog: what stands in the way is listed, and a hint is not in its way': async () => {
+        const { instance, refunds } = dialog();
+        instance.amountMode = 'everything';
+        instance.check();
+        refunds.last().resolve({ preview: allowed({
+            allowed: false,
+            notices: [
+                { code: 'sender_may_be_shared', blocks: true, context: { reason: 'source_tag' } },
+                { code: 'paid_before', blocks: false, context: {} },
+            ],
+        }) });
+        await settled();
+
+        assert.deepEqual(instance.blocking.map((notice) => notice.code), ['sender_may_be_shared']);
+        assert.deepEqual(instance.hints.map((notice) => notice.code), ['paid_before']);
+        assert.equal(instance.asksForChoice, false, 'no word of the merchant opens a refund the core refuses for a shared account');
+        assert.equal(instance.canCreate, false);
+    },
+
+    'dialog: a late answer for what was checked before changes nothing': async () => {
+        const { instance, refunds } = dialog();
+        instance.amountMode = 'token';
+        instance.amount = '10';
+        instance.check();
+        const first = refunds.last();
+        instance.amount = '20';
+        instance.changed();
+        instance.check();
+        const second = refunds.last();
+
+        second.resolve({ preview: allowed({ amount: { value: '20', currency: null, issuer: null } }) });
+        await settled();
+        first.resolve({ preview: allowed({ amount: { value: '10', currency: null, issuer: null } }) });
+        await settled();
+
+        assert.equal(instance.checked.preview.amount.value, '20');
+        assert.equal(instance.checked.body.amount, '20');
+        assert.equal(instance.isChecking, false);
+    },
+
+    'dialog: an answer that arrives after a change of the form is not taken': async () => {
+        const { instance, refunds } = dialog();
+        instance.amountMode = 'everything';
+        instance.check();
+        instance.changed();
+        refunds.last().resolve({ preview: allowed() });
+        await settled();
+
+        assert.equal(instance.checked, null);
+        assert.equal(instance.canCreate, false);
+    },
+
+    'dialog: a creation the core refuses after all shows its reasons and has to be checked again': async () => {
+        const { instance, refunds, emitted } = dialog();
+        instance.amountMode = 'everything';
+        instance.check();
+        refunds.last().resolve({ preview: allowed() });
+        await settled();
+        instance.create();
+        refunds.last().reject({ response: { status: 422, data: { error: 'refund_refused', notices: [{ code: 'amount_exceeds_refundable', blocks: true, context: { refundable: '5' } }] } } });
+        await settled();
+
+        assert.deepEqual(instance.refusal.map((notice) => notice.code), ['amount_exceeds_refundable']);
+        assert.equal(instance.failed, false);
+        assert.equal(instance.checked, null);
+        assert.equal(instance.canCreate, false);
+        assert.deepEqual(emitted, []);
+    },
+
+    'dialog: a request that fails is said, and is no refusal': async () => {
+        const { instance, refunds } = dialog();
+        instance.amountMode = 'everything';
+        instance.check();
+        refunds.last().reject({ response: { status: 500, data: {} } });
+        await settled();
+
+        assert.equal(instance.failed, true);
+        assert.equal(instance.checked, null);
+        assert.equal(instance.isChecking, false);
+    },
+
+    'dialog: a check that fails takes the preview of the check before it away': async () => {
+        const { instance, refunds } = dialog();
+        instance.amountMode = 'everything';
+        instance.check();
+        refunds.last().resolve({ preview: allowed() });
+        await settled();
+        assert.equal(instance.canCreate, true);
+
+        instance.check();
+        refunds.last().reject({ response: { status: 502, data: {} } });
+        await settled();
+
+        assert.equal(instance.checked, null, 'what the server said a moment ago is not what it would say now');
+        assert.equal(instance.canCreate, false);
+    },
+
+    'dialog: nothing is written or told after it was closed': async () => {
+        const { instance, refunds, emitted, definition } = dialog();
+        instance.amountMode = 'everything';
+        instance.check();
+        refunds.last().resolve({ preview: allowed() });
+        await settled();
+        instance.create();
+        definition.beforeUnmount.call(instance);
+        refunds.last().resolve({ refund: refund(), paymentUri: URI });
+        await settled();
+
+        assert.deepEqual(emitted, []);
+    },
+
+    'dialog: a notice gets the sentence of its kind, its own, or its code': async () => {
+        const { instance } = dialog();
+        const known = new Set([
+            'ledger-direct.refund.notice.tag_invalid.repetition_differs',
+            'ledger-direct.refund.notice.tag_invalid.default',
+            'ledger-direct.refund.notice.amount_invalid',
+            'ledger-direct.refund.notice.unknown',
+        ]);
+        instance.$te = (key) => known.has(key);
+        instance.$tc = (key, count, values) => `${key}${values && values.code ? `:${values.code}` : ''}`;
+
+        assert.equal(instance.noticeText({ code: 'tag_invalid', context: { reason: 'repetition_differs' } }), 'ledger-direct.refund.notice.tag_invalid.repetition_differs');
+        assert.equal(instance.noticeText({ code: 'tag_invalid', context: { reason: 'a_new_reason' } }), 'ledger-direct.refund.notice.tag_invalid.default');
+        assert.equal(instance.noticeText({ code: 'amount_invalid', context: {} }), 'ledger-direct.refund.notice.amount_invalid');
+        assert.equal(instance.noticeText({ code: 'a_new_code' }), 'ledger-direct.refund.notice.unknown:a_new_code');
+    },
+
+    /* ---------- the tile ---------- */
+
+    'tile: opening the order asks no node': async () => {
+        const { refunds, instance } = tile();
+
+        assert.deepEqual(refunds.calls, []);
+        assert.equal(timers.size, 0);
+        assert.equal(instance.isWatching, false);
+        assert.equal(instance.paymentUri, URI, 'the request to sign came with the list');
+    },
+
+    'tile: a refund created a moment ago is looked for at once, and again every few seconds': async () => {
+        const { refunds, instance } = tile(undefined, { watchFromStart: true });
+
+        assert.deepEqual(refunds.calls.map((call) => call.method), ['status']);
+        assert.equal(instance.isWatching, true);
+        assert.equal(instance.isBusy, false, 'a look in the background does not lock the buttons');
+        assert.equal(timers.size, 1);
+
+        refunds.last().resolve({ refund: refund(), paymentUri: URI, sync: 'synced' });
+        await settled();
+        [...timers][0].callback();
+        assert.equal(refunds.calls.length, 2);
+        refunds.last().resolve({ refund: refund(), paymentUri: URI, sync: 'throttled' });
+        await settled();
+        assert.equal(instance.sync, 'throttled');
+    },
+
+    'tile: a closed refund is not looked for, whatever the page says': async () => {
+        const { refunds } = tile({ refund: refund({ status: 'executed', version: 3 }), paymentUri: null }, { watchFromStart: true });
+
+        assert.deepEqual(refunds.calls, []);
+        assert.equal(timers.size, 0);
+    },
+
+    'tile: looking stops by itself after a while': async () => {
+        const { refunds, instance } = tile();
+        instance.watch();
+        refunds.last().resolve({ refund: refund(), paymentUri: URI, sync: 'synced' });
+        await settled();
+
+        now += 600_000;
+        [...timers][0].callback();
+
+        assert.equal(timers.size, 0);
+        assert.equal(instance.isWatching, false);
+        assert.equal(refunds.calls.length, 1, 'the tick that ends the watch asks nothing');
+    },
+
+    'tile: the moment an answer says executed, the request to sign is gone and the list is told': async () => {
+        const { refunds, instance, emitted } = tile();
+        instance.watch();
+        refunds.last().resolve({
+            // The server sends no link for a closed refund; even if one came, it would not be shown.
+            refund: refund({ status: 'executed', version: 2, execution: { hash: HASH, deviations: [] } }),
+            paymentUri: URI,
+            sync: 'synced',
+        });
+        await settled();
+
+        assert.equal(instance.refund.status, 'executed');
+        assert.equal(instance.paymentUri, null);
+        assert.equal(timers.size, 0, 'and nothing goes on asking');
+        assert.equal(instance.isWatching, false);
+        assert.deepEqual(emitted.map((entry) => entry.event), ['changed']);
+    },
+
+    'tile: a refund handed in as closed shows no request to sign, whatever came with it': async () => {
+        const { instance } = tile({ refund: refund({ status: 'cancelled', version: 2 }), paymentUri: URI });
+
+        assert.equal(instance.paymentUri, null);
+    },
+
+    'tile: of the list\'s refund and its own answer the newer one is shown': async () => {
+        const { refunds, instance } = tile();
+        instance.look();
+        refunds.last().resolve({ refund: refund({ version: 2, findings: [{ code: 'amount_mismatch', hash: HASH }] }), paymentUri: URI, sync: 'synced' });
+        await settled();
+        assert.equal(instance.refund.version, 2);
+
+        // The list is read again and hands in what it has: the same, then something newer.
+        instance.request = { refund: refund({ version: 2 }), paymentUri: URI };
+        assert.equal(instance.refund.findings.length, 1, 'the same version: the tile\'s own answer stays');
+        instance.request = { refund: refund({ version: 3, status: 'cancelled' }), paymentUri: null };
+        assert.equal(instance.refund.status, 'cancelled');
+        assert.equal(instance.paymentUri, null);
+    },
+
+    'tile: a look that changed nothing does not make the list read again': async () => {
+        const { refunds, instance, emitted } = tile();
+        instance.look();
+        refunds.last().resolve({ refund: refund(), paymentUri: URI, sync: 'throttled' });
+        await settled();
+
+        assert.deepEqual(emitted, []);
+    },
+
+    'tile: a withdrawal that finds the refund paid says so and takes the request away': async () => {
+        const { refunds, instance, emitted } = tile();
+        instance.confirmingCancel = true;
+        instance.cancel();
+        assert.equal(instance.isBusy, true);
+        refunds.last().resolve({ refund: refund({ status: 'executed', version: 2, execution: { hash: HASH, deviations: [] } }), paymentUri: null, outcome: 'executed' });
+        await settled();
+
+        assert.equal(instance.outcome, 'executed');
+        assert.equal(instance.paymentUri, null);
+        assert.equal(instance.isBusy, false);
+        assert.equal(instance.confirmingCancel, false);
+        assert.deepEqual(emitted.map((entry) => entry.event), ['changed']);
+    },
+
+    'tile: a withdrawal the ledger could not vouch for leaves the request and says why': async () => {
+        const { refunds, instance, emitted } = tile();
+        instance.cancel();
+        refunds.last().resolve({ refund: refund(), paymentUri: URI, outcome: 'not_verified' });
+        await settled();
+
+        assert.equal(instance.outcome, 'not_verified');
+        assert.equal(instance.paymentUri, URI);
+        assert.deepEqual(emitted, []);
+    },
+
+    'tile: the hash is sent as it was typed, and a refusal is shown with its reasons': async () => {
+        const { refunds, instance } = tile();
+        instance.hash = ` ${HASH.toLowerCase()} `;
+        instance.attach();
+        assert.deepEqual(refunds.calls[0].args, ['a'.repeat(32), ` ${HASH.toLowerCase()} `]);
+        refunds.last().reject({ response: { status: 422, data: { error: 'refund_refused', notices: [{ code: 'transaction_mismatch', blocks: true, context: { field: 'tag' } }] } } });
+        await settled();
+
+        assert.deepEqual(instance.refusal.map((notice) => notice.code), ['transaction_mismatch']);
+        assert.equal(instance.failed, false);
+        assert.equal(instance.hash, ` ${HASH.toLowerCase()} `, 'what was typed stays for a second try');
+        assert.equal(instance.isBusy, false);
+    },
+
+    'tile: a named transaction that paid the refund closes it': async () => {
+        const { refunds, instance, emitted } = tile();
+        instance.hash = HASH;
+        instance.attach();
+        refunds.last().resolve({ refund: refund({ status: 'executed', version: 2, execution: { hash: HASH, deviations: ['amount'] } }), paymentUri: null });
+        await settled();
+
+        assert.equal(instance.refund.status, 'executed');
+        assert.equal(instance.hash, '');
+        assert.equal(instance.paymentUri, null);
+        assert.deepEqual(emitted.map((entry) => entry.event), ['changed']);
+    },
+
+    'tile: a late answer changes nothing, and none is taken after the tile is gone': async () => {
+        const first = tile();
+        first.instance.look();
+        const early = first.refunds.last();
+        first.instance.look();
+        first.refunds.last().resolve({ refund: refund({ version: 3 }), paymentUri: URI, sync: 'synced' });
+        await settled();
+        early.resolve({ refund: refund({ version: 2, status: 'cancelled' }), paymentUri: null, sync: 'synced' });
+        await settled();
+        assert.equal(first.instance.refund.version, 3);
+        assert.equal(first.instance.refund.status, 'awaiting_execution');
+
+        const gone = tile(undefined, { watchFromStart: true });
+        gone.definition.beforeUnmount.call(gone.instance);
+        assert.equal(timers.size, 0, 'the tile takes its timer with it');
+        gone.refunds.last().resolve({ refund: refund({ version: 2, status: 'executed' }), paymentUri: null, sync: 'synced' });
+        await settled();
+        assert.equal(gone.instance.answered, null);
+        assert.deepEqual(gone.emitted, []);
+    },
+
+    'tile: the code is drawn once per request and never for a closed refund': async () => {
+        const { instance, drawn } = tile();
+        instance.$refs.request = { uri: URI };
+        instance.draw();
+        instance.draw();
+        assert.deepEqual(drawn, [URI]);
+
+        instance.answered = { refund: refund({ status: 'executed', version: 2 }), paymentUri: null };
+        instance.draw();
+        assert.deepEqual(drawn, [URI], 'nothing is drawn for a refund that is paid');
+    },
+
+    'tile: a booking that left the order\'s state is said, one that changed it is not': async () => {
+        const booked = (note, purpose = 'order_refund') => tile({
+            refund: refund({ status: 'executed', version: 4, purpose, booking: { claimed_until: null, booked_at: 1, note } }),
+            paymentUri: null,
+        }).instance.bookedWithoutStateChange;
+
+        assert.equal(booked('refunded'), false);
+        assert.equal(booked('refunded_partially'), false);
+        assert.equal(booked('state unchanged, no transition from open'), true);
+        assert.equal(booked('already refunded_partially'), true);
+        assert.equal(booked(null), false, 'not booked yet');
+        assert.equal(booked('no state change for surplus_return', 'surplus_return'), false, 'a return never changes the state');
+    },
+};
+
+let failed = 0;
+
+for (const [name, run] of Object.entries(cases)) {
+    timers.clear();
+
+    try {
+        // eslint-disable-next-line no-await-in-loop
+        await run();
+        console.log(`ok      ${name}`);
+    } catch (error) {
+        failed += 1;
+        console.log(`FAILED  ${name}\n        ${String(error && error.message).split('\n').join('\n        ')}`);
+    }
+}
+
+process.exit(failed === 0 ? 0 : 1);

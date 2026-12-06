@@ -1,0 +1,197 @@
+{% block ledger_direct_refund_dialog %}
+<sw-modal
+    class="ledger-direct-refund-dialog"
+    :title="$tc('ledger-direct.refund.dialog.title')"
+    variant="large"
+    @modal-close="$emit('close')"
+>
+    {% block ledger_direct_refund_dialog_payment %}
+    <p class="ledger-direct-refund-dialog__payment">
+        {{ $tc('ledger-direct.refund.dialog.payment', 0, { amount: payment.amount.value, asset: payment.amount.asset }) }}
+        <code>{{ payment.sender }}</code>
+    </p>
+    <p class="ledger-direct-refund-dialog__note">{{ $tc('ledger-direct.refund.dialog.noSending') }}</p>
+    {% endblock %}
+
+    {% block ledger_direct_refund_dialog_form %}
+    <fieldset v-if="purposes.length > 1" class="ledger-direct-refund-dialog__group">
+        <legend>{{ $tc('ledger-direct.refund.dialog.purpose') }}</legend>
+        <label v-for="option in purposes" :key="option" class="ledger-direct-refund-dialog__option">
+            <input v-model="purpose" type="radio" name="ledger-direct-refund-purpose" :value="option" @change="purposeChanged">
+            {{ $tc('ledger-direct.refund.purpose.' + option) }}
+            <span class="ledger-direct-refund-dialog__note">{{ $tc('ledger-direct.refund.dialog.upTo', 0, { amount: payment.refunds.limits[option], asset: payment.amount.asset }) }}</span>
+        </label>
+    </fieldset>
+    <p v-else-if="purpose" class="ledger-direct-refund-dialog__single">
+        <strong>{{ $tc('ledger-direct.refund.purpose.' + purpose) }}</strong>
+        <span class="ledger-direct-refund-dialog__note">{{ $tc('ledger-direct.refund.dialog.upTo', 0, { amount: limit, asset: payment.amount.asset }) }}</span>
+    </p>
+
+    <fieldset class="ledger-direct-refund-dialog__group">
+        <legend>{{ $tc('ledger-direct.refund.dialog.amount') }}</legend>
+
+        <label class="ledger-direct-refund-dialog__option">
+            <input v-model="amountMode" type="radio" name="ledger-direct-refund-amount" value="everything" @change="changed">
+            {{ $tc('ledger-direct.refund.dialog.everything') }}
+        </label>
+
+        <label class="ledger-direct-refund-dialog__option">
+            <input v-model="amountMode" type="radio" name="ledger-direct-refund-amount" value="token" @change="changed">
+            {{ $tc('ledger-direct.refund.dialog.inAsset', 0, { asset: payment.amount.asset }) }}
+            <input
+                v-model="amount"
+                class="ledger-direct-refund-dialog__text"
+                type="text"
+                inputmode="decimal"
+                autocomplete="off"
+                :disabled="amountMode !== 'token'"
+                @input="changed"
+            >
+        </label>
+
+        <label v-if="fiatPossible" class="ledger-direct-refund-dialog__option">
+            <input v-model="amountMode" type="radio" name="ledger-direct-refund-amount" value="fiat" @change="changed">
+            {{ $tc('ledger-direct.refund.dialog.inCurrency', 0, { currency: quoteCurrency }) }}
+            <input
+                v-model="fiatAmount"
+                class="ledger-direct-refund-dialog__text"
+                type="text"
+                inputmode="decimal"
+                autocomplete="off"
+                :disabled="amountMode !== 'fiat'"
+                @input="changed"
+            >
+        </label>
+    </fieldset>
+
+    <label class="ledger-direct-refund-dialog__group ledger-direct-refund-dialog__reason">
+        {{ $tc('ledger-direct.refund.dialog.reason') }}
+        <textarea v-model="reason" rows="2" maxlength="500" @input="changed"></textarea>
+    </label>
+    {% endblock %}
+
+    {% block ledger_direct_refund_dialog_preview %}
+    <section v-if="preview" class="ledger-direct-refund-dialog__preview">
+        <h3>{{ $tc('ledger-direct.refund.dialog.previewTitle') }}</h3>
+
+        <dl class="ledger-direct-refund-dialog__fields">
+            <template v-if="preview.amount">
+                <dt>{{ $tc('ledger-direct.refund.request.amount') }}</dt>
+                <dd><strong>{{ preview.amount.value }} {{ payment.amount.asset }}</strong></dd>
+            </template>
+
+            <template v-if="preview.destination">
+                <dt>{{ $tc('ledger-direct.refund.request.destination') }}</dt>
+                <dd><code>{{ preview.destination }}</code></dd>
+
+                <dt>{{ $tc('ledger-direct.refund.request.destinationTag') }}</dt>
+                <dd v-if="preview.destination_tag !== null"><code>{{ preview.destination_tag }}</code></dd>
+                <dd v-else>{{ $tc('ledger-direct.refund.request.noTag') }}</dd>
+            </template>
+
+            <template v-if="preview.source_tag !== null">
+                <dt>{{ $tc('ledger-direct.refund.dialog.sourceTag') }}</dt>
+                <dd><code>{{ preview.source_tag }}</code> {{ $tc('ledger-direct.refund.dialog.sourceTagHint') }}</dd>
+            </template>
+
+            <template v-if="preview.paying_account">
+                <dt>{{ $tc('ledger-direct.refund.request.payingAccount') }}</dt>
+                <dd><code>{{ preview.paying_account }}</code></dd>
+            </template>
+        </dl>
+
+        <mt-banner
+            v-for="notice in blocking"
+            :key="'blocking-' + notice.code"
+            class="ledger-direct-refund-dialog__blocking"
+            variant="critical"
+            :closable="false"
+        >
+            {{ noticeText(notice) }}
+        </mt-banner>
+
+        <mt-banner
+            v-for="notice in hints"
+            :key="'hint-' + notice.code"
+            class="ledger-direct-refund-dialog__hint"
+            variant="attention"
+            :closable="false"
+        >
+            {{ noticeText(notice) }}
+        </mt-banner>
+
+        <fieldset v-if="asksForChoice" class="ledger-direct-refund-dialog__group ledger-direct-refund-dialog__choice">
+            <legend>{{ $tc('ledger-direct.refund.dialog.choiceQuestion') }}</legend>
+            <p class="ledger-direct-refund-dialog__note">{{ $tc('ledger-direct.refund.dialog.choiceWhy') }}</p>
+
+            <label class="ledger-direct-refund-dialog__option">
+                <input
+                    type="radio"
+                    name="ledger-direct-refund-choice"
+                    value="confirmed"
+                    :checked="choice === 'confirmed'"
+                    :disabled="isChecking || isCreating"
+                    @change="choose('confirmed')"
+                >
+                {{ $tc('ledger-direct.refund.dialog.choiceConfirmed') }}
+            </label>
+
+            <label class="ledger-direct-refund-dialog__option">
+                <input
+                    type="radio"
+                    name="ledger-direct-refund-choice"
+                    value="unknown"
+                    :checked="choice === 'unknown'"
+                    :disabled="isChecking || isCreating"
+                    @change="choose('unknown')"
+                >
+                {{ $tc('ledger-direct.refund.dialog.choiceUnknown') }}
+            </label>
+
+            <mt-banner v-if="choice === 'unknown'" variant="info" :closable="false">
+                {{ $tc('ledger-direct.refund.dialog.askTheCustomer') }}
+            </mt-banner>
+        </fieldset>
+    </section>
+
+    <mt-banner v-if="failed" variant="critical" :closable="false">
+        {{ $tc('ledger-direct.refund.dialog.failed') }}
+    </mt-banner>
+    <mt-banner
+        v-for="notice in (refusal || [])"
+        :key="'refused-' + notice.code"
+        class="ledger-direct-refund-dialog__blocking"
+        variant="critical"
+        :closable="false"
+    >
+        {{ noticeText(notice) }}
+    </mt-banner>
+    {% endblock %}
+
+    {% block ledger_direct_refund_dialog_footer %}
+    <template #modal-footer>
+        <mt-button size="small" variant="secondary" @click="$emit('close')">
+            {{ $tc('ledger-direct.refund.dialog.close') }}
+        </mt-button>
+        <mt-button
+            class="ledger-direct-refund-dialog__check"
+            size="small"
+            variant="secondary"
+            :disabled="!canCheck"
+            @click="check"
+        >
+            {{ $tc('ledger-direct.refund.dialog.check') }}
+        </mt-button>
+        <mt-button
+            class="ledger-direct-refund-dialog__create"
+            size="small"
+            variant="primary"
+            :disabled="!canCreate"
+            @click="create"
+        >
+            {{ $tc('ledger-direct.refund.dialog.create') }}
+        </mt-button>
+    </template>
+    {% endblock %}
+</sw-modal>
+{% endblock %}

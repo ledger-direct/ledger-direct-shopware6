@@ -1,0 +1,106 @@
+.ledger-direct-refund-request {
+    margin-top: 12px;
+    padding: 16px;
+    border: 1px solid var(--color-border-primary-default, #d1d9e0);
+    border-radius: 4px;
+
+    &__heading {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+    }
+
+    &__meta,
+    &__how {
+        margin: 8px 0 0;
+        color: var(--color-text-secondary-default, #52667a);
+    }
+
+    &__stated {
+        margin-top: 12px;
+    }
+
+    &__body {
+        display: flex;
+        gap: 24px;
+        margin-top: 16px;
+    }
+
+    &__qr {
+        flex: 0 0 168px;
+
+        svg {
+            display: block;
+            width: 168px;
+            height: 168px;
+        }
+    }
+
+    &__fields {
+        flex: 1 1 auto;
+        display: grid;
+        grid-template-columns: max-content 1fr;
+        gap: 6px 16px;
+        margin: 12px 0 0;
+
+        dt {
+            color: var(--color-text-secondary-default, #52667a);
+        }
+
+        dd {
+            margin: 0;
+            overflow-wrap: anywhere;
+        }
+
+        code {
+            font-size: 12px;
+        }
+    }
+
+    &__body &__fields {
+        margin-top: 0;
+    }
+
+    &__actions,
+    &__edit,
+    &__attach,
+    &__cancel {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+        margin-top: 12px;
+    }
+
+    &__edit {
+        justify-content: space-between;
+        padding-top: 12px;
+        border-top: 1px solid var(--color-border-primary-default, #d1d9e0);
+    }
+
+    &__attach,
+    &__cancel {
+        margin-top: 0;
+    }
+
+    &__hash {
+        width: 22em;
+        max-width: 100%;
+        padding: 6px 8px;
+        border: 1px solid var(--color-border-primary-default, #d1d9e0);
+        border-radius: 4px;
+        font-family: monospace;
+        font-size: 12px;
+    }
+
+    &__findings {
+        margin: 12px 0 0;
+        padding-left: 18px;
+    }
+
+    &__warning {
+        margin-top: 8px;
+        color: var(--color-text-critical-default, #de294c);
+    }
+}

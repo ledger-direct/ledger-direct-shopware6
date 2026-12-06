@@ -281,7 +281,7 @@ class RefundRoutesTest extends TestCase
         $this->assertSame($paid, $listed['hash']);
         $this->assertSame('10', $listed['refunds']['pending']);
         $this->assertSame('30', $listed['refunds']['refundable']);
-        $this->assertSame([$refund['id']], array_column($listed['refunds']['requests'], 'id'));
+        $this->assertSame([$refund['id']], array_column(array_column($listed['refunds']['requests'], 'refund'), 'id'));
 
         // The merchant pays 9 instead of 10: a finding, told to who may read orders.
         $node->validatedLedger += 10;

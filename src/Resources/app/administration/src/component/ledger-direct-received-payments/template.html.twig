@@ -67,8 +67,8 @@
                     <th>{{ $tc('ledger-direct.paymentCard.transaction') }}</th>
                 </tr>
             </thead>
-            <tbody>
-                <tr v-for="payment in transaction.payments" :key="payment.id">
+            <tbody v-for="payment in transaction.payments" :key="payment.id">
+                <tr>
                     <td>{{ dateFilter(payment.date, { hour: '2-digit', minute: '2-digit' }) }}</td>
                     <td><code>{{ payment.sender }}</code></td>
                     <td>
@@ -85,10 +85,56 @@
                         <code v-else>{{ payment.hash }}</code>
                     </td>
                 </tr>
+                {% block ledger_direct_received_payments_refunds %}
+                <tr v-if="payment.refunds" class="ledger-direct-received-payments__refunds">
+                    <td colspan="4">
+                        <div class="ledger-direct-received-payments__refund-sums">
+                            <span>
+                                {{ $tc('ledger-direct.refund.sums.refunded') }}: {{ payment.refunds.refunded }} {{ payment.amount.asset }}
+                                · {{ $tc('ledger-direct.refund.sums.pending') }}: {{ payment.refunds.pending }} {{ payment.amount.asset }}
+                                · {{ $tc('ledger-direct.refund.sums.refundable') }}: {{ payment.refunds.refundable }} {{ payment.amount.asset }}
+                            </span>
+                            <mt-button
+                                v-if="canRefund && refundable(payment)"
+                                class="ledger-direct-received-payments__pay-back"
+                                size="small"
+                                variant="secondary"
+                                @click="openRefund(transaction, payment)"
+                            >
+                                {{ $tc('ledger-direct.refund.payBack') }}
+                            </mt-button>
+                        </div>
+
+                        <ledger-direct-refund-request
+                            v-for="request in payment.refunds.requests"
+                            :key="request.refund.id"
+                            :request="request"
+                            :explorer-base="transaction.explorerBase || ''"
+                            :can-edit="canRefund"
+                            :watch-from-start="request.refund.id === justCreated"
+                            @changed="onRefundChanged"
+                        />
+                    </td>
+                </tr>
+                {% endblock %}
             </tbody>
         </table>
+        <p v-if="!transaction.unreadable && transaction.refundsUnreadable" class="ledger-direct-received-payments__other-asset">
+            {{ $tc('ledger-direct.refund.unreadable') }}
+        </p>
         {% endblock %}
     </section>
+    {% endblock %}
+
+    {% block ledger_direct_received_payments_refund_dialog %}
+    <ledger-direct-refund-dialog
+        v-if="refunding"
+        :order-transaction-id="refunding.transaction.orderTransactionId"
+        :payment="refunding.payment"
+        :quote-currency="refunding.transaction.quoteCurrency || ''"
+        @created="onRefundCreated"
+        @close="refunding = null"
+    />
     {% endblock %}
 </mt-card>
 {% endblock %}

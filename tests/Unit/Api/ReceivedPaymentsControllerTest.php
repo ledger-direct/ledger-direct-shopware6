@@ -184,6 +184,8 @@ class ReceivedPaymentsControllerTest extends TestCase
         $transaction = $this->answer($this->order([$this->transaction('tx', 'paid', 'Paid', $this->xrpQuote(1001))]))['transactions'][0];
 
         $this->assertFalse($transaction['refundsUnreadable']);
+        $this->assertSame('EUR', $transaction['quoteCurrency'], 'what an amount in the shop\'s currency is typed in');
+        $this->assertSame('https://testnet.xrpl.org/transactions/', $transaction['explorerBase'], 'what a refund\'s hashes are linked with');
         $this->assertSame([
             'received' => '50',
             'credited' => '40',
@@ -200,9 +202,11 @@ class ReceivedPaymentsControllerTest extends TestCase
         $this->assertSame('10', $refunds['limits'][Refund::PURPOSE_SURPLUS_RETURN], 'per purpose, the most a new refund may ask for');
         $this->assertArrayHasKey(Refund::PURPOSE_ORDER_REFUND, $refunds['limits']);
         $this->assertArrayNotHasKey(Refund::PURPOSE_WRONG_ASSET_RETURN, $refunds['limits'], 'a purpose that is not possible is not offered');
-        $this->assertSame([str_repeat('a', 32)], array_column($refunds['requests'], 'id'));
-        $this->assertSame(Refund::STATUS_AWAITING_EXECUTION, $refunds['requests'][0]['status']);
-        $this->assertSame('15', $refunds['requests'][0]['amount']);
+        $this->assertSame([str_repeat('a', 32)], array_column(array_column($refunds['requests'], 'refund'), 'id'));
+        $this->assertSame(Refund::STATUS_AWAITING_EXECUTION, $refunds['requests'][0]['refund']['status']);
+        $this->assertSame('15', $refunds['requests'][0]['refund']['amount']);
+        $this->assertSame(['refund', 'paymentUri'], array_keys($refunds['requests'][0]), 'what the refund routes answer for a refund');
+        $this->assertStringStartsWith('https://', (string) $refunds['requests'][0]['paymentUri'], 'the request to sign, without a look at the ledger');
 
         $this->assertSame(0, $this->httpClient->ledgerRequests, 'read from the tables; no node is asked');
     }

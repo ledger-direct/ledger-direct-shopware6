@@ -6,6 +6,7 @@ use Exception;
 use Hardcastle\LedgerDirect\Core\Payment\PaymentIntent;
 use Hardcastle\LedgerDirect\Core\Payment\SettlementPolicy;
 use Hardcastle\LedgerDirect\Core\Refund\Refund;
+use Hardcastle\LedgerDirect\Presentation\Explorer;
 use Hardcastle\LedgerDirect\Presentation\ReceivedPaymentsPresenter;
 use Hardcastle\LedgerDirect\Service\OrderTransactionService;
 use Hardcastle\LedgerDirect\Service\PaymentStateService;
@@ -208,7 +209,13 @@ class ReceivedPaymentsController extends AbstractController
                 continue;
             }
 
-            $transactions[] = $this->withRefunds($intent, $entry + ['unreadable' => false] + ReceivedPaymentsPresenter::present(
+            $transactions[] = $this->withRefunds($intent, $entry + [
+                'unreadable' => false,
+                // What an amount in the shop's currency is typed in, when a refund is asked for.
+                'quoteCurrency' => $intent->quoteCurrency,
+                // What a transaction's hash is appended to for a link; '' where there is no explorer.
+                'explorerBase' => Explorer::transactionBase($intent->chain, $intent->network),
+            ] + ReceivedPaymentsPresenter::present(
                 $intent,
                 $this->orderTransactionService->findReceivedPayments($intent),
                 $this->settlementPolicy
@@ -228,6 +235,12 @@ class ReceivedPaymentsController extends AbstractController
      * refunds, and for a payment the core does not count (it lists what an
      * order received, the core what can be paid back). `limits` holds, per
      * purpose that is possible right now, the most a new refund may ask for.
+     *
+     * A request is what the refund routes answer for a refund: `refund`, the
+     * core's payload, and `paymentUri`, the request the merchant signs, for
+     * as long as the refund awaits execution. The link is built from the
+     * stored refund, so the list still asks no node: opening an order looks
+     * at nothing on the ledger.
      *
      * A refund table that cannot be read does not take the list of payments
      * with it: the payments are what the merchant came for. The transaction
@@ -270,7 +283,10 @@ class ReceivedPaymentsController extends AbstractController
                 'pending' => $payment->pending,
                 'refundable' => $payment->refundable,
                 'limits' => $payment->limits,
-                'requests' => array_map(static fn (Refund $refund): array => $refund->toArray(), $payment->refunds),
+                'requests' => array_map(fn (Refund $refund): array => [
+                    'refund' => $refund->toArray(),
+                    'paymentUri' => $this->refunds->paymentUri($refund),
+                ], $payment->refunds),
             ];
         }
 
