@@ -8,6 +8,7 @@ use Hardcastle\LedgerDirect\Core\Payment\SettlementPolicy;
 use Hardcastle\LedgerDirect\Installer\PaymentMethodInstaller;
 use Hardcastle\LedgerDirect\Presentation\PageLogo;
 use Hardcastle\LedgerDirect\Presentation\PaymentPageView;
+use Hardcastle\LedgerDirect\Presentation\PaymentQrCode;
 use Hardcastle\LedgerDirect\SalesChannel\PaymentRoute;
 use Hardcastle\LedgerDirect\Service\HeadlessTargets;
 use Hardcastle\LedgerDirect\Service\OrderAccessGuard;
@@ -338,6 +339,46 @@ class XrplPaymentControllerCurrentTransactionTest extends TestCase
         $this->assertSame('@Storefront/storefront/ledger-direct/payment.html.twig', $this->renderedView);
         $this->assertSame('rMerchant', $this->rendered['destinationAccount'] ?? null);
         $this->assertSame('partial', $this->rendered['state'] ?? null);
+    }
+
+    /**
+     * The QR code drawn on the server is the one of the page's own payment
+     * request, the string the page carries in data-ld-payment-uri: for the
+     * whole amount, and for the rest once part of it has arrived.
+     */
+    public function testThePageCarriesTheQrCodeOfItsOwnPaymentRequest(): void
+    {
+        $open = $this->transaction('tx-xrp', 'open', $this->xrpQuote(), PaymentMethodInstaller::XRP_PAYMENT_ID);
+        $this->givenOrder($open);
+        $this->orderTransactionService->shouldReceive('syncOrderTransaction')->once()->andReturn(null);
+
+        $this->page();
+
+        $this->assertStringContainsString('&amount=40&', (string) ($this->rendered['paymentUri'] ?? ''));
+        $this->assertSame(PaymentQrCode::dataUri((string) $this->rendered['paymentUri']), $this->rendered['qrDataUri'] ?? null);
+
+        $this->setUp();
+        $partlyPaid = $this->transaction('tx-xrp', 'paid_partially', $this->xrpQuote()->withFulfillment('HASH', 16.0, 'CTID'), PaymentMethodInstaller::XRP_PAYMENT_ID);
+        $this->givenOrder($partlyPaid);
+        $this->orderTransactionService->shouldReceive('syncOrderTransaction')->once()->andReturn(null);
+
+        $this->page();
+
+        $this->assertStringContainsString('&amount=24&', (string) ($this->rendered['paymentUri'] ?? ''), 'the rest');
+        $this->assertSame(PaymentQrCode::dataUri((string) $this->rendered['paymentUri']), $this->rendered['qrDataUri'] ?? null);
+    }
+
+    /**
+     * Without JavaScript the QR code is the server's image inside
+     * [data-ld-qr]; with it, the script draws its own code into the same
+     * element in its place.
+     */
+    public function testTheTemplateDrawsTheServerQrCodeInsideTheScriptsElement(): void
+    {
+        $template = (string) file_get_contents(__DIR__ . '/../../../../src/Resources/views/storefront/ledger-direct/payment.html.twig');
+
+        $this->assertSame(1, preg_match('#<div data-ld-qr [^>]*>(?<inner>.*?)</div>#s', $template, $match));
+        $this->assertStringContainsString('<img src="{{ qrDataUri }}" alt="{{ qrLabel }}"', $match['inner']);
     }
 
     /** A tab from before the refund still has the button under an expired quote: no new quote is made. */

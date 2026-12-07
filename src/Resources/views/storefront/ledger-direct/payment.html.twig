@@ -184,8 +184,10 @@
                             {% if paymentUri %}
                                 <details class="ld-qr" data-ld-qr-details open>
                                     <summary><span class="ld-qr-sum-open">{{ ("LedgerDirect.paymentPage.identifier." ~ chain ~ ".qrOpen")|trans }}</span><span class="ld-qr-sum-closed">{{ "LedgerDirect.paymentPage.qrClosed"|trans }}</span></summary>
+                                    {% set qrLabel = ("LedgerDirect.paymentPage.identifier." ~ chain ~ ".qrLabel")|trans|striptags %}
                                     <div class="ld-qr-box{% if state == 'expired' %} is-void{% endif %}" data-ld-qr-box>
-                                        <div data-ld-qr data-ld-qr-label="{{ ("LedgerDirect.paymentPage.identifier." ~ chain ~ ".qrLabel")|trans|striptags }}"></div>
+                                        {# Drawn on the server from the same payment request, for a browser without scripts; the script draws its own in its place. #}
+                                        <div data-ld-qr data-ld-qr-label="{{ qrLabel }}">{% if qrDataUri %}<img src="{{ qrDataUri }}" alt="{{ qrLabel }}" width="220" height="220">{% endif %}</div>
                                         <div class="ld-qr-void" data-ld-qr-void {% if state != 'expired' %}hidden{% endif %}>{{ "LedgerDirect.paymentPage.qrVoid"|trans }}</div>
                                     </div>
                                     <p class="ld-qr-caption">{{ ("LedgerDirect.paymentPage.identifier." ~ chain ~ ".qrCaption")|trans }}</p>
