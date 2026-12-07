@@ -147,7 +147,8 @@ code, the same one Shopware uses for its guest order links, and no login is requ
 ## Requirements
 
 - Shopware 6.6.5 or newer, or 6.7
-- PHP 8.2 or newer
+- PHP 8.2 or newer, with the XMLWriter extension (on in a default PHP build), which the QR code
+  of the payment page is drawn with
 - An XRP Ledger account. Accepting RLUSD or USDC additionally requires a **trustline** to the
   respective issuer on that account, or payments will fail on the ledger.
 - For the Stellar preview (see Configuration): a Stellar account, with a trust line to Circle's
