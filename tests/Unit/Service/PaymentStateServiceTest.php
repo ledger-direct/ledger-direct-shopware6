@@ -384,6 +384,7 @@ class PaymentStateServiceTest extends TestCase
      */
     public function testWithoutATransitionToTheStateAPaymentCallsForTheStateStays(): void
     {
+        $this->orderTransactionService->shouldReceive('getOrderTransactionById')->once()->andReturn($this->transaction('reminded'));
         $service = new PaymentStateService($this->stateHandler, $this->orderTransactionService, new SettlementPolicy(), $this->logger, $this->refunds, PaymentTransitions::over($this->stateHandler, ['cancel' => 'cancelled']));
 
         $this->assertNull($service->applyState($this->transaction('reminded'), self::settled(), $this->context));
@@ -392,6 +393,21 @@ class PaymentStateServiceTest extends TestCase
         $this->assertCount(1, $warnings);
         $this->assertSame('LedgerDirect: the state machine has no transition to the state a payment calls for, state left as it is', $warnings[0]['message']);
         $this->assertSame(['order_transaction_id' => self::TX_ID, 'from' => 'reminded', 'to' => 'paid', 'hash' => 'HASH'], $warnings[0]['context']);
+    }
+
+    /**
+     * Another look at the ledger set paid since this one loaded the
+     * transaction: from paid the state machine has no way to paid, and the
+     * state is the one the payment calls for. Nothing to tell; the caller
+     * reloads the transaction as after a move.
+     */
+    public function testATransactionSetToPaidMeanwhileIsNoMissingTransition(): void
+    {
+        $this->orderTransactionService->shouldReceive('getOrderTransactionById')->once()->with(self::TX_ID, $this->context)->andReturn($this->transaction('paid'));
+        $service = new PaymentStateService($this->stateHandler, $this->orderTransactionService, new SettlementPolicy(), $this->logger, $this->refunds, PaymentTransitions::over($this->stateHandler, ['cancel' => 'cancelled', 'chargeback' => 'chargeback']));
+
+        $this->assertSame('paid', $service->applyState($this->transaction('open'), self::settled(), $this->context));
+        $this->assertSame([], array_values(array_filter($this->logger->records(), static fn (array $record): bool => $record['level'] === 'warning')));
     }
 
     public function testReopenOnlyFromTheStatesTheCustomerIsAwayIn(): void

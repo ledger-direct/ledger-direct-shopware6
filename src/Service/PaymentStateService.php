@@ -208,6 +208,13 @@ final class PaymentStateService
         }
 
         if ($this->transitions->moveTo($orderTransaction->getId(), $target, $context) === null) {
+            // Another look at the ledger (the poll, the scheduled task) may have set it since this one
+            // loaded it: then it is in the state the payment calls for, as after a move.
+            $now = $this->orderTransactionService->getOrderTransactionById($orderTransaction->getId(), $context);
+            if ($now !== null && self::stateOf($now) === $target) {
+                return $target;
+            }
+
             $this->logger->warning('LedgerDirect: the state machine has no transition to the state a payment calls for, state left as it is', [
                 'order_transaction_id' => $orderTransaction->getId(),
                 'from' => $current,

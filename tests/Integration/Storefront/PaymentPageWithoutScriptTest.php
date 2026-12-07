@@ -74,14 +74,19 @@ class PaymentPageWithoutScriptTest extends TestCase
 
     public function testTheGuaranteedTimeReadsInMinutesAndSeconds(): void
     {
+        $start = time();
         [$orderId, , $deepLinkCode] = $this->givenUnpaidOrder(expiresIn: 260);
 
         $page = $this->page('ledger-direct/payment/' . $orderId, ['deepLinkCode' => $deepLinkCode]);
+        $used = time() - $start;
         $countdown = trim($this->single($page, '//*[@data-ld-countdown]')->textContent);
         $timer = preg_replace('/\s+/', ' ', trim($this->single($page, '//*[@data-ld-timer]')->textContent));
 
-        // 260 seconds are 4:20; a slow run may have used a few of them.
-        $this->assertMatchesRegularExpression('/^4:(1[0-9]|20)$/', $countdown, 'minutes and seconds, as the script writes them, not 260');
+        // 260 seconds are 4:20, less what the run took up to the render.
+        $this->assertMatchesRegularExpression('/^(\d+):([0-5]\d)$/', $countdown, 'minutes and seconds, as the script writes them, not 260');
+        [$minutes, $seconds] = array_map('intval', explode(':', $countdown));
+        $this->assertGreaterThanOrEqual(260 - $used - 1, $minutes * 60 + $seconds);
+        $this->assertLessThanOrEqual(260, $minutes * 60 + $seconds);
         $this->assertSame('Amount guaranteed for ' . $countdown . ' minutes', $timer);
     }
 
