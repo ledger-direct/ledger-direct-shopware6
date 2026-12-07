@@ -13,20 +13,18 @@
   order transaction keeps a copy of it in the custom field `ledger_direct_refunds` (transaction hash,
   amount, asset, purpose and date), and a refund of the order's money sets the transaction to
   "refunded" or "refunded (partially)" where Shopware has that transition; Shopware sends its own
-  status mail then. Returning a surplus or a wrong token changes no state. The scheduled task, every
-  five minutes, also looks for the payments of open refunds, and for a week after a refund was paid
-  or withdrawn: it books a refund's payment, and notifies the administration of anything that differs.
+  status mail. Returning a surplus or a wrong token changes no state. The scheduled task, every five
+  minutes, also looks for the payments of open refunds, and for a week after a refund was paid or
+  withdrawn, and notifies the administration of anything unusual.
 - While a refund of an order's money is open or paid out, a later payment no longer sets the order to
-  paid by itself: the sum it would settle with still counts the money that went back. A payment on
-  the order after the refund was created, in any asset, is noted on the refund while it is open and
-  for a week after it was paid out; everybody who may read orders gets one notification of it, naming
-  its transaction, and you decide. The payment page shows a notice then instead of a payment request
-  ("A refund is being processed for this order. Please do not pay again."), and the order's
-  LedgerDirect card says "Refund in progress" or "Refund paid out". Store API: for an order that still
-  waits for payment, `quote` and `refresh` answer 409 `LEDGER_DIRECT__REFUND_IN_PROGRESS`; an order
-  that no longer waits, also one marked refunded, answers 410 as before. `check` answers the core's
-  payment status, schema 2: state `refund`, with `refund` `open` or `executed` and what arrived, and a
-  `redirect` while the order still waits.
+  paid by itself: the sum it would settle with still counts the money that went back. A payment on the
+  order after the refund was created, in any asset, is noted on the refund while it is open and for a
+  week after it was paid out, with one notification to everybody who may read orders. The payment page
+  then shows a notice instead of a payment request ("A refund is being processed for this order.
+  Please do not pay again."), the order's LedgerDirect card "Refund in progress" or "Refund paid out".
+  Store API: `quote` and `refresh` answer 409 `LEDGER_DIRECT__REFUND_IN_PROGRESS` while the order
+  waits for payment, else 410 as before; `check` answers payment status schema 2, state `refund`
+  (`open` or `executed`) with what arrived, and a `redirect` while the order waits.
 - Needs `hardcastle/ledger-direct-core` 0.14.
 - In preparation for refunds, the order's "Received payments" card says for each payment what went
   back, what is asked for and what can still go back, and lists its refunds. "Pay back" (for users who

@@ -277,7 +277,8 @@
                         "type": "string",
                         "enum": [
                             "open",
-                            "executed"
+                            "executed",
+                            null
                         ],
                         "nullable": true,
                         "description": "Set exactly when `state` is `refund`: `open` while a refund of the order's money is being made, `executed` once it was paid out; null otherwise"

@@ -486,7 +486,8 @@ class PaymentRouteTest extends TestCase
             [PaymentStatus::WAITING, PaymentStatus::PARTIAL, PaymentStatus::WRONG_ASSET, PaymentStatus::SETTLED, PaymentStatus::EXPIRED, PaymentStatus::REFUND],
             $status['properties']['state']['enum']
         );
-        $this->assertSame([PaymentStatus::HOLD_OPEN, PaymentStatus::HOLD_EXECUTED], $status['properties']['refund']['enum']);
+        // OpenAPI 3.0: an enum restricts a nullable field as well, so the null every other state carries is listed.
+        $this->assertSame([PaymentStatus::HOLD_OPEN, PaymentStatus::HOLD_EXECUTED, null], $status['properties']['refund']['enum']);
         $this->assertTrue($status['properties']['refund']['nullable']);
     }
 

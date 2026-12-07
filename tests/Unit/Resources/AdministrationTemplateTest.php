@@ -50,6 +50,21 @@ class AdministrationTemplateTest extends TestCase
     }
 
     /**
+     * A refund's tile lists what the paying account did under the warnings,
+     * and the customer's payments after the refund in a block of their own,
+     * whatever the refund's status: they are not the account's, and the
+     * refund may be paid out already when one arrives.
+     */
+    public function testTheRefundTileListsTheCustomersPaymentsApartFromTheAccountsFindings(): void
+    {
+        $template = (string) file_get_contents(self::COMPONENTS . '/ledger-direct-refund-request/template.html.twig');
+
+        $this->assertSame(1, preg_match('/\{% block ledger_direct_refund_request_findings %\}\s*<ul v-if="accountFindings\.length > 0"[^>]*>\s*<li v-for="finding in accountFindings"/', $template), 'the warnings list the account\'s findings');
+        $this->assertSame(1, preg_match('/\{% block ledger_direct_refund_request_payments_after %\}\s*<ul v-if="paymentsAfter\.length > 0"[^>]*>\s*<li v-for="finding in paymentsAfter"/', $template), 'the customer\'s payments have their block');
+        $this->assertStringNotContainsString('in refund.findings', $template, 'no list of all findings together');
+    }
+
+    /**
      * After a refresh the payment card above loads again: the list tells the
      * page, and the page has the card to tell. What the two do with it,
      * administration-load-order.mjs runs.
