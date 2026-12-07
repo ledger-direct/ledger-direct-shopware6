@@ -174,12 +174,13 @@ Updates are `composer update hardcastle/ledger-direct-sw6` followed by `bin/cons
 
 **As a zip** in the administration (Extensions → My extensions → Upload extension): the release zip
 from the [GitHub releases](https://github.com/ledger-direct/ledger-direct-shopware6/releases). Installing
-then installs the core from Packagist into the shop — the plugin asks Shopware to run Composer for it
+then installs the plugin's dependencies, the core and `bacon/bacon-qr-code`, from Packagist into the
+shop — the plugin asks Shopware to run Composer for it
 (`executeComposerCommands()`), because Shopware never loads a vendor directory shipped inside a
 plugin — so the shop needs to reach the network during that step. In a **cluster setup**
 (`shopware.deployment.cluster_setup: true`) Shopware skips that Composer step for every plugin;
-there, install through Composer as above, or require `hardcastle/ledger-direct-core` in the shop's
-root `composer.json` before uploading the zip.
+there, install through Composer as above, or require `hardcastle/ledger-direct-core` and
+`bacon/bacon-qr-code` in the shop's root `composer.json` before uploading the zip.
 
 **From a checkout**, for development: clone this repository into `custom/plugins/LedgerDirect`, then
 
@@ -378,9 +379,11 @@ it rebuilding Shopware's own administration). Commit the directory. Unit tests c
 both built scripts against the sources (component names, routes, some texts), not all of it, and fail
 when the 6.6 build is missing.
 
-Without JavaScript the page still works: the amount, address and tag are server-rendered, the QR
-code is drawn on the server from the same payment request, and the "Check payment now" button is a
-plain form.
+Without JavaScript the page still works: the amount, address and tag are server-rendered, and the
+"Check payment now" button is a plain form. The QR code is drawn on the server with BaconQrCode, as
+an SVG image inside `[data-ld-qr]`, from the payment request the page carries in
+`data-ld-payment-uri`; with JavaScript the script draws its own code of the same request in its
+place. The address and the tag as QR codes of their own need JavaScript.
 
 ## Headless / external front end
 

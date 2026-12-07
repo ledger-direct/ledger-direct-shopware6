@@ -11,6 +11,7 @@ use Hardcastle\LedgerDirect\Exception\NoPaymentIntentException;
 use Hardcastle\LedgerDirect\Installer\PaymentMethodInstaller;
 use Hardcastle\LedgerDirect\Presentation\PageLogo;
 use Hardcastle\LedgerDirect\Presentation\PaymentPageView;
+use Hardcastle\LedgerDirect\Presentation\PaymentQrCode;
 use Hardcastle\LedgerDirect\SalesChannel\PaymentRoute;
 use Hardcastle\LedgerDirect\Service\OrderAccessGuard;
 use Hardcastle\LedgerDirect\Service\OrderTransactionService;
@@ -257,7 +258,8 @@ class XrplPaymentController extends StorefrontController
      * The one payment page, for every chain and asset. Its values come from
      * PaymentPageView — the same set the Store API's `quote` hands out, so
      * the two cannot drift apart; this controller adds only what is the
-     * storefront's: the logo markup and its own URLs.
+     * storefront's: the logo markup, the QR image of the payment request and
+     * its own URLs.
      */
     private function renderPaymentPage(
         OrderEntity $order,
@@ -342,6 +344,8 @@ class XrplPaymentController extends StorefrontController
 
         return $values + [
             'logo' => $this->pageLogo->forShop((string) $values['shopName'], $context->getContext()),
+            // Drawn from the page's own payment request, the one in data-ld-payment-uri, never from another.
+            'qrDataUri' => is_string($values['paymentUri']) && $values['paymentUri'] !== '' ? PaymentQrCode::dataUri($values['paymentUri']) : null,
             'returnUrl' => $returnUrl,
             'deepLinkCode' => $deepLinkCode,
             'orderTransactionId' => $orderTransaction->getId(),

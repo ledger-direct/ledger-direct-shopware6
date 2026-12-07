@@ -52,6 +52,8 @@
     },
     "require": {
         "php": "^8.2",
+        "ext-xmlwriter": "*",
+        "bacon/bacon-qr-code": "^3.0",
         "hardcastle/ledger-direct-core": "^0.14",
         "shopware/core": "~6.6.5 || ~6.7.0",
         "shopware/storefront": "~6.6.5 || ~6.7.0"
