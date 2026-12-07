@@ -63,6 +63,9 @@
       "successRedirect": "Continuing to your order in %seconds% s",
       "successButton": "Continue to your order",
       "backToCart": "Back to cart",
+      "refundNoticeTitle": "A refund for this order",
+      "refundOpen": "A refund is being processed for this order. Please do not pay again.",
+      "refundExecuted": "A refund has been paid out for this order. Please do not pay again.",
       "identifier": {
         "XRPL": {
           "step": "Destination tag",

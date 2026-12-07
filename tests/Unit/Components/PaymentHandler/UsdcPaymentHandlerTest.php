@@ -112,7 +112,7 @@ class UsdcPaymentHandlerTest extends TestCase
      */
     private function paymentStateService(): PaymentStateService
     {
-        return new PaymentStateService($this->stateHandler, $this->transactionService, new SettlementPolicy(), new NullLogger());
+        return new PaymentStateService($this->stateHandler, $this->transactionService, new SettlementPolicy(), new NullLogger(), \Hardcastle\LedgerDirect\Tests\Mock\RefundStack::none());
     }
 
     /**

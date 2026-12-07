@@ -7,6 +7,7 @@ use Hardcastle\LedgerDirect\Core\Payment\SettlementPolicy;
 use Hardcastle\LedgerDirect\Core\Price\OraclesDisagreeException;
 use Hardcastle\LedgerDirect\Exception\NoPaymentIntentException;
 use Hardcastle\LedgerDirect\Exception\PriceTemporarilyUnavailableException;
+use Hardcastle\LedgerDirect\Exception\RefundInProgressException;
 use Hardcastle\LedgerDirect\Exception\TransactionLifetimeException;
 use Hardcastle\LedgerDirect\Presentation\PaymentPageView;
 use Hardcastle\LedgerDirect\SalesChannel\PaymentRoute;
@@ -447,6 +448,24 @@ class PaymentRouteTest extends TestCase
     }
 
     /**
+     * Both routes that hand out payment instructions refuse them while a
+     * refund holds an order that still waits, and a front end reads the
+     * refusal's code from the document. 410 stays the answer for an order
+     * that no longer waits, also one marked refunded: the 409 says so.
+     */
+    public function testTheOpenApiDocumentNamesTheRefundRefusalForBothRoutesThatGiveIt(): void
+    {
+        $schema = json_decode((string) file_get_contents(__DIR__ . '/../../../src/Resources/Schema/StoreApi/paths/ledger-direct-payment.json'), true, 512, \JSON_THROW_ON_ERROR);
+
+        foreach (['/ledger-direct/payment/quote/{orderId}' => 'get', '/ledger-direct/payment/refresh/{orderId}' => 'post'] as $path => $method) {
+            $conflict = $schema['paths'][$path][$method]['responses']['409']['description'] ?? '';
+            $this->assertStringContainsString(RefundInProgressException::ERROR_CODE, $conflict, $path);
+            $this->assertStringContainsString('still waits for a payment', $conflict, $path . ': only an order that still waits gets the 409');
+            $this->assertSame(1, substr_count($conflict, RefundInProgressException::ERROR_CODE), $path . ': one rule for the refusal, not a second one without the condition');
+        }
+    }
+
+    /**
      * A short payment keeps the quote it was made for past the expiry — the
      * status stays partial — and a front end has to be able to show the
      * shortfall, so the quote is not refused on the raw timestamp.
@@ -589,9 +608,10 @@ class PaymentRouteTest extends TestCase
             $this->orderTransactionService,
             new OrderAccessGuard($this->orderTransactionService),
             $settlementPolicy,
-            new PaymentStateService($this->stateHandler, $this->orderTransactionService, $settlementPolicy, new NullLogger()),
+            new PaymentStateService($this->stateHandler, $this->orderTransactionService, $settlementPolicy, new NullLogger(), \Hardcastle\LedgerDirect\Tests\Mock\RefundStack::none()),
             new PaymentRedirect($this->router, new HeadlessTargets(ConfigurationServiceMock::createInstance([]))),
-            $this->paymentPageView()
+            $this->paymentPageView(),
+            \Hardcastle\LedgerDirect\Tests\Mock\RefundStack::none()
         );
     }
 

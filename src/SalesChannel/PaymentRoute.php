@@ -9,6 +9,7 @@ use Hardcastle\LedgerDirect\Core\Payment\SettlementPolicy;
 use Hardcastle\LedgerDirect\Core\Price\PriceUnavailableException;
 use Hardcastle\LedgerDirect\Exception\NoPaymentIntentException;
 use Hardcastle\LedgerDirect\Exception\PriceTemporarilyUnavailableException;
+use Hardcastle\LedgerDirect\Exception\RefundInProgressException;
 use Hardcastle\LedgerDirect\Exception\TransactionLifetimeException;
 use Hardcastle\LedgerDirect\Presentation\AmountFormatter;
 use Hardcastle\LedgerDirect\Presentation\PaymentPageView;
@@ -17,6 +18,7 @@ use Hardcastle\LedgerDirect\Service\OrderTransactionService;
 use Hardcastle\LedgerDirect\Service\PaymentAttempt;
 use Hardcastle\LedgerDirect\Service\PaymentRedirect;
 use Hardcastle\LedgerDirect\Service\PaymentStateService;
+use Hardcastle\LedgerDirect\Service\RefundFacade;
 use Shopware\Core\Checkout\Cart\CartException;
 use Shopware\Core\Checkout\Order\Aggregate\OrderTransaction\OrderTransactionEntity;
 use Shopware\Core\Checkout\Order\OrderEntity;
@@ -40,13 +42,16 @@ class PaymentRoute
 
     private PaymentPageView $paymentPageView;
 
+    private RefundFacade $refunds;
+
     public function __construct(
         OrderTransactionService $orderTransactionService,
         OrderAccessGuard $orderAccessGuard,
         SettlementPolicy $settlementPolicy,
         PaymentStateService $paymentState,
         PaymentRedirect $paymentRedirect,
-        PaymentPageView $paymentPageView
+        PaymentPageView $paymentPageView,
+        RefundFacade $refunds
     ) {
         $this->orderTransactionService = $orderTransactionService;
         $this->orderAccessGuard = $orderAccessGuard;
@@ -54,6 +59,7 @@ class PaymentRoute
         $this->paymentState = $paymentState;
         $this->paymentRedirect = $paymentRedirect;
         $this->paymentPageView = $paymentPageView;
+        $this->refunds = $refunds;
     }
 
     /**
@@ -84,6 +90,15 @@ class PaymentRoute
      * token, which shows the current attempt. Both answer 200 with the
      * contract's fields: a page treats every other status as "nothing new"
      * and would stay as it is.
+     *
+     * While a refund of the order's money holds the transaction
+     * (RefundFacade::holding()), the answer is `redirect` as well, after the
+     * sync: what arrives is still stored and shown to the merchant. Where
+     * to: PaymentRedirect::onHold(). And whatever the answer is about (the
+     * current transaction, open or closed, or the record a replaced attempt
+     * is answered from), its fields are those of the quote alone, `waiting`
+     * or `expired`, without what arrived, for as long as a refund holds that
+     * transaction: see statusOf().
      *
      * Guarded by the order's deepLinkCode or the session customer, not by
      * _loginRequired — see OrderAccessGuard. 403 for anything else, without
@@ -118,20 +133,48 @@ class PaymentRoute
         /** @var \Hardcastle\LedgerDirect\Core\Payment\PaymentIntent $intent the record just checked, or as the sync left it */
         $intent = $this->orderTransactionService->readPaymentIntent($orderTransaction);
 
+        [$payload, $held] = $this->statusOf($orderTransaction, $intent);
+
+        if (!$this->paymentState->isOpen($orderTransaction)) {
+            $payload['redirect'] = $this->paymentRedirect->target($order, $request->get('returnUrl'));
+        } elseif ($held) {
+            $payload['redirect'] = $this->paymentRedirect->onHold($order);
+        }
+
+        return new PaymentRouteResponse(new ArrayStruct($payload));
+    }
+
+    /**
+     * The status fields of an order transaction's payment record, and
+     * whether a refund of the order's money holds the transaction.
+     *
+     * The contract's seven fields and, once a payment is on record, its
+     * hash: the success view shows it with the explorer link, and a front
+     * end's order page can, too.
+     *
+     * While a refund holds the transaction the fields are those of the quote
+     * alone, and there is no hash. The core does not subtract refunds, so
+     * the sum on the record still counts money that went back, and `settled`
+     * would say "paid" of an order that is being paid back: a page shows
+     * that word and the sum before it follows `redirect`. This holds for
+     * every answer made from the record, also the one for a transaction
+     * that is closed and the one for a replaced attempt.
+     *
+     * @return array{0: array<string, mixed>, 1: bool}
+     */
+    private function statusOf(OrderTransactionEntity $orderTransaction, PaymentIntent $intent): array
+    {
+        if ($this->refunds->holdOn($orderTransaction->getId(), $intent) !== null) {
+            return [PaymentStatus::fromIntent(self::quoteAlone($intent), $this->settlementPolicy)->toArray(), true];
+        }
+
         $payload = PaymentStatus::fromIntent($intent, $this->settlementPolicy)->toArray();
 
-        // The platform's additions to the contract. The hash of the payment on
-        // record, once there is one: the success view shows it with the
-        // explorer link, and a front end's order page can, too.
         if ($intent->hash !== null) {
             $payload['hash'] = $intent->hash;
         }
 
-        if (!$this->paymentState->isOpen($orderTransaction)) {
-            $payload['redirect'] = $this->paymentRedirect->target($order, $request->get('returnUrl'));
-        }
-
-        return new PaymentRouteResponse(new ArrayStruct($payload));
+        return [$payload, false];
     }
 
     /**
@@ -148,7 +191,9 @@ class PaymentRoute
      * redirect for it. That includes an order whose customer changed to
      * another payment method, and a request that names, as
      * `orderTransactionId`, an attempt which is no longer the order's current
-     * one. An expired quote is handed out as the page shows it,
+     * one. 409 LEDGER_DIRECT__REFUND_IN_PROGRESS while a refund of the order's
+     * money is open or paid out: the front end shows a notice and no payment
+     * instructions (RefundInProgressException). An expired quote is handed out as the page shows it,
      * with `page.state` `expired`: the amount is stale and the page says so;
      * `refresh` is the way to a current one.
      *
@@ -263,7 +308,27 @@ class PaymentRoute
             throw new TransactionLifetimeException('This order no longer waits for a payment');
         }
 
+        /*
+         * No payment instructions while a refund holds the order either: the
+         * amount still to send would be the rest of a sum that counts money
+         * which goes back. Not "gone": the order can be paid again once the
+         * refund is withdrawn.
+         */
+        $hold = $this->refunds->holdOn($orderTransaction->getId(), $intent);
+
+        if ($hold !== null) {
+            throw new RefundInProgressException($hold);
+        }
+
         return [$order, $orderTransaction, $intent];
+    }
+
+    /**
+     * The record as it was quoted, without what arrived on it.
+     */
+    private static function quoteAlone(PaymentIntent $intent): PaymentIntent
+    {
+        return PaymentIntent::fromArray(['hash' => null, 'ctid' => null, 'amount_paid' => null] + $intent->toArray());
     }
 
     /**
@@ -291,11 +356,8 @@ class PaymentRoute
         /** @var PaymentIntent $intent */
         $intent = $this->orderTransactionService->readPaymentIntent($quoted);
 
-        $payload = PaymentStatus::fromIntent($intent, $this->settlementPolicy)->toArray();
-
-        if ($intent->hash !== null) {
-            $payload['hash'] = $intent->hash;
-        }
+        // "Paid" only when the order is: not while a refund holds the transaction the record is on.
+        [$payload] = $this->statusOf($quoted, $intent);
 
         $payload['redirect'] = $attempt->currentIsQuoted()
             ? $this->paymentRedirect->paymentPage($order)

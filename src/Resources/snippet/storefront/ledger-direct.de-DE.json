@@ -63,6 +63,9 @@
       "successRedirect": "Weiter zur Bestellung in %seconds% s",
       "successButton": "Weiter zur Bestellung",
       "backToCart": "Zurück zum Warenkorb",
+      "refundNoticeTitle": "Erstattung zu dieser Bestellung",
+      "refundOpen": "Für diese Bestellung wird eine Erstattung bearbeitet. Bitte nicht erneut zahlen.",
+      "refundExecuted": "Für diese Bestellung wurde eine Erstattung ausgezahlt. Bitte nicht erneut zahlen.",
       "identifier": {
         "XRPL": {
           "step": "Destination Tag",

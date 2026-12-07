@@ -121,7 +121,8 @@ class XrplPaymentControllerTest extends TestCase
             'orderTransactionService' => $orderTransactionService,
             'orderAccessGuard' => new OrderAccessGuard($orderTransactionService),
             'settlementPolicy' => $settlementPolicy,
-            'paymentState' => new PaymentStateService(Mockery::mock(OrderTransactionStateHandler::class), $orderTransactionService, $settlementPolicy, new NullLogger()),
+            'paymentState' => new PaymentStateService(Mockery::mock(OrderTransactionStateHandler::class), $orderTransactionService, $settlementPolicy, new NullLogger(), \Hardcastle\LedgerDirect\Tests\Mock\RefundStack::none()),
+            'refunds' => \Hardcastle\LedgerDirect\Tests\Mock\RefundStack::none(),
         ] as $property => $value) {
             (new \ReflectionProperty(XrplPaymentController::class, $property))->setValue($controller, $value);
         }

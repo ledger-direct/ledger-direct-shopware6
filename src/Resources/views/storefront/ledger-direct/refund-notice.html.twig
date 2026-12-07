@@ -1,0 +1,57 @@
+{% sw_extends '@Storefront/storefront/base.html.twig' %}
+
+{% block base_body_classes %}{{ parent() }} ld-body{% endblock %}
+
+{% block base_body_inner %}
+    {#
+        Shown in place of the payment page while a refund of the order's money
+        is open or has been paid out. Nothing here can be paid: no address, no
+        tag, no amount, no QR code.
+
+        The root element carries no data-ld-page on purpose. The script
+        (@ledger-direct/payment-ui) starts on that attribute, and a status
+        poll from this view would be sent back to this view, again and again.
+    #}
+    <div class="ld-page" style="--ld-accent: {{ accentColor }}">
+
+        <header class="ld-top">
+            <a class="ld-shop" href="{{ path('frontend.home.page') }}">
+                {% set shopLogoUrl = logo.mode == 'shop' ? theme_config('sw-logo-desktop') : (logo.mode == 'custom' ? logo.url : null) %}
+                {% if shopLogoUrl %}
+                    <span class="ld-shop-logo ld-shop-logo--image"><img src="{{ shopLogoUrl }}" alt="{{ shopName }}" width="160" height="32"></span>
+                {% else %}
+                    <span class="ld-shop-logo" aria-hidden="true">{{ logo.monogram }}</span>
+                {% endif %}
+                <span>{{ shopName }}</span>
+            </a>
+            <div class="ld-top-meta">
+                {% if network == 'testnet' %}
+                    <span class="ld-badge ld-badge--testnet">{{ "LedgerDirect.paymentPage.testnetBadge"|trans }}</span><br>
+                {% endif %}
+                {{ "LedgerDirect.paymentPage.orderLabel"|trans }} <strong>{{ orderNumber }}</strong>
+            </div>
+        </header>
+
+        <main class="ld-main">
+            <div class="ld-card">
+                <section class="ld-col" aria-labelledby="ld-heading" data-ld-refund-notice="{{ hold }}">
+                    <h1 id="ld-heading" class="ld-sr">{{ "LedgerDirect.paymentPage.refundNoticeTitle"|trans }}</h1>
+
+                    <div class="ld-notice ld-notice--info" role="status">
+                        <svg class="ld-notice-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/></svg>
+                        <div>
+                            <p>{{ (hold == 'executed' ? "LedgerDirect.paymentPage.refundExecuted" : "LedgerDirect.paymentPage.refundOpen")|trans }}</p>
+                        </div>
+                    </div>
+
+                    <p><a class="ld-btn ld-btn--primary" href="{{ path('frontend.account.order.single.page', {deepLinkCode: deepLinkCode}) }}">{{ "LedgerDirect.paymentPage.successButton"|trans }}</a></p>
+                </section>
+            </div>
+        </main>
+
+        <footer class="ld-foot">
+            <a href="{{ path('frontend.home.page') }}">{{ shopName }}</a>
+            <span>{{ ("LedgerDirect.paymentPage.poweredBy." ~ chain)|trans }}</span>
+        </footer>
+    </div>
+{% endblock %}

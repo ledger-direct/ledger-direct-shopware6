@@ -407,7 +407,7 @@ class ReceivedPaymentsControllerTest extends TestCase
         return new ReceivedPaymentsController(
             $service,
             $settlementPolicy,
-            new PaymentStateService($stateHandler, $service, $settlementPolicy, $logger),
+            new PaymentStateService($stateHandler, $service, $settlementPolicy, $logger, \Hardcastle\LedgerDirect\Tests\Mock\RefundStack::none()),
             $refunds,
             $logger
         );

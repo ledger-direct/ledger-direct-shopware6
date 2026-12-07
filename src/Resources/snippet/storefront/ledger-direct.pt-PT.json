@@ -63,6 +63,9 @@
       "successRedirect": "A continuar para a encomenda em %seconds% s",
       "successButton": "Continuar para a encomenda",
       "backToCart": "Voltar ao carrinho",
+      "refundNoticeTitle": "Reembolso desta encomenda",
+      "refundOpen": "Está a ser processado um reembolso desta encomenda. Por favor, não pague novamente.",
+      "refundExecuted": "Foi pago um reembolso desta encomenda. Por favor, não pague novamente.",
       "identifier": {
         "XRPL": {
           "step": "Destination tag",

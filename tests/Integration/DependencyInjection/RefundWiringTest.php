@@ -12,6 +12,15 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\SimpleCache\CacheInterface;
 use Shopware\Core\Framework\Test\TestCaseBase\KernelTestBehaviour;
+use Hardcastle\LedgerDirect\SalesChannel\PaymentRoute;
+use Hardcastle\LedgerDirect\ScheduledTask\SettleOpenTransactionsTaskHandler;
+use Hardcastle\LedgerDirect\Service\OrderTransactionService;
+use Hardcastle\LedgerDirect\Service\PaymentStateService;
+use Hardcastle\LedgerDirect\Service\RefundBooking;
+use Hardcastle\LedgerDirect\Service\RefundFacade;
+use Hardcastle\LedgerDirect\Storefront\Controller\XrplPaymentController;
+use Shopware\Core\Checkout\Order\Aggregate\OrderTransaction\OrderTransactionStateHandler;
+use Shopware\Core\System\StateMachine\StateMachineRegistry;
 
 /**
  * The refund services are wired by hand, once per chain that speaks the XRPL
@@ -142,6 +151,47 @@ class RefundWiringTest extends TestCase
         $this->assertIsString($secret);
         $this->assertNotSame('', $secret);
         $this->assertSame($secret, self::property($this->getContainer()->get($ids['service']), 'referenceKey'));
+    }
+
+    /**
+     * The booking books on the refund service of the refund's own chain, and
+     * it is the one booking everything that finds an execution uses: the
+     * facade, and through it the routes and the scheduled task.
+     */
+    public function testTheBookingHasEachChainsOwnRefundServiceAndShopwaresStateMachine(): void
+    {
+        $container = $this->getContainer();
+        $booking = $container->get(RefundBooking::class);
+        $facade = $container->get(RefundFacade::class);
+
+        $this->assertSame($booking, self::property($facade, 'booking'));
+        $this->assertSame($container->get(RefundService::class), self::property($booking, 'xrplRefunds'));
+        $this->assertSame($container->get('ledger_direct.xahau.refunds'), self::property($booking, 'xahauRefunds'));
+        $this->assertSame(self::property($facade, 'xrplRefunds'), self::property($booking, 'xrplRefunds'));
+        $this->assertSame(self::property($facade, 'xahauRefunds'), self::property($booking, 'xahauRefunds'));
+        $this->assertSame($container->get(StateMachineRegistry::class), self::property($booking, 'stateMachine'));
+        $this->assertSame($container->get(OrderTransactionStateHandler::class), self::property($booking, 'stateHandler'));
+        $this->assertSame($container->get(OrderTransactionService::class), self::property($booking, 'orderTransactions'));
+    }
+
+    /**
+     * One facade for all of them: what keeps a payment from setting an order
+     * to paid, what the payment page asks, and what the scheduled task looks
+     * after are the same refunds.
+     */
+    public function testTheLockThePaymentPageAndTheScheduledTaskAskTheSameFacade(): void
+    {
+        $container = $this->getContainer();
+        $facade = $container->get(RefundFacade::class);
+
+        $this->assertSame($facade, self::property($container->get(PaymentStateService::class), 'refunds'));
+        $this->assertSame($facade, self::property($container->get(PaymentRoute::class), 'refunds'));
+        $this->assertSame($facade, self::property($container->get(XrplPaymentController::class), 'refunds'));
+        $this->assertSame($facade, self::property($container->get(SettleOpenTransactionsTaskHandler::class), 'refunds'));
+        $this->assertSame(
+            $container->get(PaymentStateService::class),
+            self::property($container->get(SettleOpenTransactionsTaskHandler::class), 'paymentState')
+        );
     }
 
     private static function property(object $service, string $name): mixed

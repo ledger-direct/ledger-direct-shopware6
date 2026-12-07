@@ -107,7 +107,11 @@ account, destination tag, issuer for a token, quote validity), what arrived — 
 and its issuer when it was the wrong one —, what is still due, and the transaction as a link to the
 XRPL explorer. The card is read-only and computed on the server; it is the same payload the payment
 page polls. A transaction the merchant closed by hand (cancelled, failed, refunded) is never reopened
-by a late payment.
+by a late payment. And while a refund of the order's money is open or paid out, no payment sets the
+transaction to **Paid** by itself: the sum would still count what went back. The administration gets a
+notification of a payment in the order's asset on an order that still waits for payment, and the
+payment page shows a notice instead of a payment request. A payment in another asset, or on an order
+already marked refunded, is listed under **Received payments** without a notification.
 
 Under it, the card **Received payments** lists the ledger payments of every LedgerDirect transaction
 of the order, each transaction with its own: when it arrived, the sender, the amount, and the
@@ -393,7 +397,13 @@ the payment method elsewhere is then told so: its next `check` carries a `redire
 payment page (yours, where one is configured), where a new `quote`, asked without the old id, is the
 new payment with a new id. Without the id
 a `check` is always about the current transaction, and an old page would show the status of the new
-payment under the address, tag and amount of the cancelled one. The three routes are described in the
+payment under the address, tag and amount of the cancelled one. While a refund of the order's money
+is open or was paid out and the order still waits for payment, `quote` and `refresh` answer 409
+`LEDGER_DIRECT__REFUND_IN_PROGRESS` (with `state` `open` or `executed`): show a notice instead of
+payment instructions and do not poll. An order that no longer waits answers 410 as before, also once
+the refund is booked and the transaction is "refunded". A page
+that is already open is told by `check`, which then answers the fields of the quote alone, without
+what arrived, and a `redirect` to your order page. The three routes are described in the
 Store API's OpenAPI document, `/store-api/_info/openapi3.json`, under the tag LedgerDirect. The Store API answers cross-origin requests with
 Shopware's CORS headers, on these routes as on the core's.
 

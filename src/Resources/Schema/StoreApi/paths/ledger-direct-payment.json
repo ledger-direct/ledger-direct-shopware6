@@ -41,6 +41,9 @@
                     "404": {
                         "description": "The order was never quoted with LedgerDirect"
                     },
+                    "409": {
+                        "description": "The order still waits for a payment, but a refund of its money is open or was paid out (error code `LEDGER_DIRECT__REFUND_IN_PROGRESS`, `meta.parameters.state` is `open` or `executed`): show a notice instead of payment instructions and do not poll; the order can be paid again once the refund is withdrawn. An order that no longer waits, also one marked refunded, answers 410"
+                    },
                     "410": {
                         "description": "The order no longer waits for a payment (settled, cancelled or paid by hand); `check` carries the redirect; also after the customer changed to another payment method, and for an `orderTransactionId` that is no longer the order's current transaction"
                     }
@@ -92,7 +95,7 @@
                         "description": "The order was never quoted with LedgerDirect"
                     },
                     "409": {
-                        "description": "No price for the new quote right now (error code `LEDGER_DIRECT__PRICE_UNAVAILABLE`): nothing changed, the order keeps its expired quote; try again in a moment"
+                        "description": "No price for the new quote right now (error code `LEDGER_DIRECT__PRICE_UNAVAILABLE`): nothing changed, the order keeps its expired quote; try again in a moment. Or the order still waits for a payment, but a refund of its money is open or was paid out (error code `LEDGER_DIRECT__REFUND_IN_PROGRESS`, `meta.parameters.state` is `open` or `executed`): no quote is made, show a notice instead of payment instructions and do not poll. An order that no longer waits, also one marked refunded, answers 410"
                     },
                     "410": {
                         "description": "The order no longer waits for a payment; also after the customer changed to another payment method, and for an `orderTransactionId` that is no longer the order's current transaction"
@@ -111,7 +114,7 @@
                     "LedgerDirect"
                 ],
                 "summary": "The payment status of a LedgerDirect order",
-                "description": "Is this order paid? The LedgerDirect payment-status contract (`schema_version` 1, the same seven fields every LedgerDirect plugin returns), plus `hash` once a payment is on record and `redirect` once the order no longer waits for a payment — Shopware's finalize route while the payment token lives, the order page afterwards (the external front end's where one is configured). The answer is about the order's current transaction. After a change to a payment method that is not LedgerDirect's it is a `redirect` to the order page; for a request whose `orderTransactionId` is no longer the current transaction, a `redirect` to the order's payment page. While the order waits, the ledger is synced, throttled. Poll it every few seconds; only `settled` or a `redirect` ends the polling.",
+                "description": "Is this order paid? The LedgerDirect payment-status contract (`schema_version` 1, the same seven fields every LedgerDirect plugin returns), plus `hash` once a payment is on record and `redirect` once the order no longer waits for a payment — Shopware's finalize route while the payment token lives, the order page afterwards (the external front end's where one is configured). The answer is about the order's current transaction. After a change to a payment method that is not LedgerDirect's it is a `redirect` to the order page; for a request whose `orderTransactionId` is no longer the current transaction, a `redirect` to the order's payment page. While a refund of the order's money is open or was paid out, it is a `redirect` too, with the fields of the quote alone (`waiting` or `expired`, no `amount_paid`): to the storefront's payment page, which shows a notice then, or to the external front end's order page where one is configured. While the order waits, the ledger is synced, throttled. Poll it every few seconds; only `settled` or a `redirect` ends the polling.",
                 "operationId": "readLedgerDirectPaymentStatus",
                 "parameters": [
                     {
