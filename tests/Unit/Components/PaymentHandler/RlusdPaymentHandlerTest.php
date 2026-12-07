@@ -112,7 +112,7 @@ class RlusdPaymentHandlerTest extends TestCase
      */
     private function paymentStateService(): PaymentStateService
     {
-        return new PaymentStateService($this->stateHandler, $this->transactionService, new SettlementPolicy(), new NullLogger(), \Hardcastle\LedgerDirect\Tests\Mock\RefundStack::none());
+        return new PaymentStateService($this->stateHandler, $this->transactionService, new SettlementPolicy(), new NullLogger(), \Hardcastle\LedgerDirect\Tests\Mock\RefundStack::none(), \Hardcastle\LedgerDirect\Tests\Mock\PaymentTransitions::over($this->stateHandler));
     }
 
     /**

@@ -37,6 +37,7 @@
 - The payment record is written to an order transaction under its own custom field alone. The
   transaction's other custom fields were written back with it before, as they had been loaded a
   moment earlier, and a change made in between was lost.
+- On Shopware 6.6 a partial payment and the rest of one set the order's payment state; without JavaScript the payment page checks by reloading itself (GET) and shows the time left in minutes and seconds.
 - The administration part loads on Shopware 6.6 as well: a build for 6.6 ships next to the one for 6.7.
 - The payment page's QR code is drawn on the server as well and shows without JavaScript; new dependency `bacon/bacon-qr-code`.
 

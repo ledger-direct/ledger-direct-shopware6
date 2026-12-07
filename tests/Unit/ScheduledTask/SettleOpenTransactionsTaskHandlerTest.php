@@ -292,7 +292,7 @@ class SettleOpenTransactionsTaskHandlerTest extends TestCase
             Mockery::mock(EntityRepository::class),
             $this->logger,
             $this->orderTransactionService,
-            new PaymentStateService($this->stateHandler, $this->orderTransactionService, new SettlementPolicy(), new NullLogger(), $this->refunds),
+            new PaymentStateService($this->stateHandler, $this->orderTransactionService, new SettlementPolicy(), new NullLogger(), $this->refunds, \Hardcastle\LedgerDirect\Tests\Mock\PaymentTransitions::over($this->stateHandler)),
             $this->configuration(),
             $this->refunds
         );

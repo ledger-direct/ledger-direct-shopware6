@@ -471,7 +471,7 @@ class ReceivedPaymentsRefreshTest extends TestCase
         return $this->controller = new ReceivedPaymentsController(
             $service,
             $settlementPolicy,
-            new PaymentStateService($this->stateHandler, $service, $settlementPolicy, $logger, \Hardcastle\LedgerDirect\Tests\Mock\RefundStack::none()),
+            new PaymentStateService($this->stateHandler, $service, $settlementPolicy, $logger, \Hardcastle\LedgerDirect\Tests\Mock\RefundStack::none(), \Hardcastle\LedgerDirect\Tests\Mock\PaymentTransitions::over($this->stateHandler)),
             RefundStack::facade(
                 $this->xrplNode,
                 $this->xrplTable,

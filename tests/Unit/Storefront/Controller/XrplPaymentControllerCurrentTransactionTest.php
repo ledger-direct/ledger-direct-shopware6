@@ -468,7 +468,7 @@ class XrplPaymentControllerCurrentTransactionTest extends TestCase
         /** @var EntityRepository&Mockery\MockInterface $mediaRepository */
         $mediaRepository = Mockery::mock(EntityRepository::class);
 
-        $paymentState = new PaymentStateService($stateHandler, $this->orderTransactionService, $settlementPolicy, new NullLogger(), $this->refunds);
+        $paymentState = new PaymentStateService($stateHandler, $this->orderTransactionService, $settlementPolicy, new NullLogger(), $this->refunds, \Hardcastle\LedgerDirect\Tests\Mock\PaymentTransitions::over($stateHandler));
         $paymentRedirect = new PaymentRedirect($router, new HeadlessTargets($configuration));
         $paymentPageView = new PaymentPageView($settlementPolicy, $configuration);
         $guard = new OrderAccessGuard($this->orderTransactionService);
