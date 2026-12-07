@@ -111,6 +111,17 @@
         padding-left: 18px;
     }
 
+    &__payments-after {
+        margin: 12px 0 0;
+        padding: 8px 12px 8px 30px;
+        border-left: 3px solid var(--color-border-attention-default, #ffb75d);
+        overflow-wrap: anywhere;
+
+        li + li {
+            margin-top: 8px;
+        }
+    }
+
     &__warning {
         margin-top: 8px;
         color: var(--color-text-critical-default, #de294c);

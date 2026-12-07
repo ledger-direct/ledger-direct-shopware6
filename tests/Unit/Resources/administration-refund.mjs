@@ -1194,6 +1194,51 @@ const cases = {
         assert.equal(booked(null), false, 'not booked yet');
         assert.equal(booked('no state change for surplus_return', 'surplus_return'), false, 'a return never changes the state');
     },
+
+    'tile: the customer\'s payment after the refund is shown on its own, not as one of the paying account': async () => {
+        const after = { code: 'payment_after_refund', hash: 'B'.repeat(64), account: 'rCustomer', result: 'tesSUCCESS' };
+        const mismatch = { code: 'amount_mismatch', hash: 'C'.repeat(64), account: 'rMerchant', result: 'tesSUCCESS' };
+        const { instance } = tile({ refund: refund({ findings: [mismatch, after] }), paymentUri: URI });
+        const asked = [];
+        instance.$te = () => true;
+        instance.$tc = (key, count, values) => { asked.push({ key, values }); return key; };
+
+        assert.deepEqual(instance.paymentsAfter, [after]);
+        assert.deepEqual(instance.accountFindings, [mismatch], 'the paying account\'s findings stay where they were');
+
+        assert.equal(instance.findingText(after), 'ledger-direct.refund.finding.payment_after_refund');
+        assert.deepEqual(asked[0].values, { result: 'tesSUCCESS', account: 'rCustomer' }, 'the sentence names who sent it');
+
+        instance.$te = () => false;
+        instance.findingText({ code: 'something_newer', hash: HASH });
+        assert.deepEqual(asked[1], { key: 'ledger-direct.refund.finding.unknown', values: { code: 'something_newer' } });
+
+        const none = tile().instance;
+        assert.deepEqual(none.paymentsAfter, []);
+        assert.deepEqual(none.accountFindings, []);
+    },
+
+    /* ---------- the payment card ---------- */
+
+    'payment card: while a refund holds the order it says so, open or paid out, and as a warning': async () => {
+        const info = service(['info']);
+        const { instance } = mount('ledger-direct-payment-card', { orderTransactionId: 'order-transaction' }, {
+            ledgerDirectPaymentInfoService: info,
+            $tc: (key) => key,
+        });
+        const status = (state, hold = null) => ({ schema_version: 2, state, refund: hold });
+
+        instance.info = { status: status('refund', 'open'), display: {} };
+        assert.equal(instance.stateLabel, 'ledger-direct.paymentCard.state.refund.open');
+        assert.equal(instance.stateVariant, 'warning');
+
+        instance.info = { status: status('refund', 'executed'), display: {} };
+        assert.equal(instance.stateLabel, 'ledger-direct.paymentCard.state.refund.executed');
+
+        instance.info = { status: status('settled'), display: {} };
+        assert.equal(instance.stateLabel, 'ledger-direct.paymentCard.state.settled');
+        assert.equal(instance.stateVariant, 'success');
+    },
 };
 
 let failed = 0;

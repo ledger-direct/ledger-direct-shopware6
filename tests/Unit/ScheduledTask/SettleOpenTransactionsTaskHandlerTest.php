@@ -75,12 +75,46 @@ class SettleOpenTransactionsTaskHandlerTest extends TestCase
 
         $run = array_values(array_filter($this->logger->records(), static fn (array $record): bool => $record['message'] === 'LedgerDirect: scheduled settlement run'));
         $this->assertCount(1, $run);
-        $this->assertSame($summary, $run[0]['context']['refunds']);
+        $this->assertSame($summary + ['payments_after_refund' => 0], $run[0]['context']['refunds']);
+    }
+
+    /**
+     * The core looks for payments after a refund in the shop's table only.
+     * So the receiving account of every order with a refund that is followed
+     * up is synced first, also an order that is closed and so not among the
+     * open ones, and each account once, with the open orders' and the
+     * configured one. The number of findings is in the run's log line.
+     */
+    public function testTheReceivingAccountsOfOrdersWithARefundAreSyncedBeforeThePaymentsAfterItAreLookedFor(): void
+    {
+        $this->configuredAccount = 'rMerchant';
+        $refunded = $this->quote('testnet');
+        $onMainnet = $this->quote('mainnet');
+        $onXahau = PaymentIntent::quote(
+            type: 'xahau-xah-payment', chain: 'XAHAU', network: 'testnet', baseAsset: 'XAH', quoteCurrency: 'EUR',
+            pairing: 'XAH/EUR', exchangeRate: 2.5, amountRequested: 40.0, destinationAccount: 'rXahauMerchant', destinationTag: 7,
+        );
+        $followedUp = ['tx-refunded' => $refunded, 'tx-mainnet' => $onMainnet, 'tx-xahau' => $onXahau];
+
+        $this->refunds->shouldReceive('followedUpOrders')->once()->with(Mockery::type(Context::class))->andReturn($followedUp);
+        $this->orderTransactionService->shouldReceive('findOpenLedgerDirectTransactions')->once()->andReturn(new OrderTransactionCollection([]));
+
+        // The testnet account is the configured one: synced once, not twice.
+        $this->orderTransactionService->shouldReceive('syncLedger')->once()->globally()->ordered('sync')->with('XRPL', 'rMerchant', 'testnet', false);
+        $this->orderTransactionService->shouldReceive('syncLedger')->once()->globally()->ordered('sync')->with('XRPL', 'rMerchant', 'mainnet', false);
+        $this->orderTransactionService->shouldReceive('syncLedger')->once()->globally()->ordered('sync')->with('XAHAU', 'rXahauMerchant', 'testnet', false);
+        $this->refunds->shouldReceive('lookForPaymentsAfter')->once()->globally()->ordered()->with($followedUp)->andReturn(2);
+
+        $this->handler()->run();
+
+        $run = array_values(array_filter($this->logger->records(), static fn (array $record): bool => $record['message'] === 'LedgerDirect: scheduled settlement run'));
+        $this->assertSame(2, $run[0]['context']['refunds']['payments_after_refund']);
     }
 
     /**
      * A refund holds an order that a payment would settle: the run leaves
-     * the order as it is, and goes on to the next one.
+     * the order as it is, reports nothing of its own about it, and goes on
+     * to the next one.
      */
     public function testAnOrderHeldByARefundIsNotSettledAndTheNextOneIs(): void
     {
@@ -103,7 +137,6 @@ class SettleOpenTransactionsTaskHandlerTest extends TestCase
         );
         $this->refunds->shouldReceive('holding')->with('tx-held', Mockery::any())->andReturn($refund);
         $this->refunds->shouldReceive('holding')->with('tx-free', Mockery::any())->andReturn(null);
-        $this->refunds->shouldReceive('paymentOnHeldOrder')->once()->with($refund, 'HASH');
 
         $this->stateHandler->shouldReceive('paid')->once()->with('tx-free', Mockery::any());
         $this->orderTransactionService->shouldReceive('getOrderTransactionById')->andReturn($this->transaction('tx-free', 'paid'));

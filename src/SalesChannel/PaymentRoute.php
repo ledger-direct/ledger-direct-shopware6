@@ -67,8 +67,9 @@ class PaymentRoute
      * watches the payment page.
      *
      * The answer is the core's PaymentStatus payload (INVARIANTS.md,
-     * "Payment status") — the same seven fields every LedgerDirect plugin
-     * returns — plus the one field only this platform can build: `redirect`.
+     * "Payment status", schema 2) — the same eight fields every LedgerDirect
+     * plugin returns — plus the one field only this platform can build:
+     * `redirect`.
      * It is present as soon as the transaction is no longer open, whatever
      * closed it: settled on the ledger, or cancelled or paid by hand in the
      * administration, for which the contract has no state. Shopware adds
@@ -92,13 +93,15 @@ class PaymentRoute
      * and would stay as it is.
      *
      * While a refund of the order's money holds the transaction
-     * (RefundFacade::holding()), the answer is `redirect` as well, after the
-     * sync: what arrives is still stored and shown to the merchant. Where
-     * to: PaymentRedirect::onHold(). And whatever the answer is about (the
-     * current transaction, open or closed, or the record a replaced attempt
-     * is answered from), its fields are those of the quote alone, `waiting`
-     * or `expired`, without what arrived, for as long as a refund holds that
-     * transaction: see statusOf().
+     * (RefundFacade::holdOn()), every answer passes the hold to the core,
+     * and the state is `refund`: about the current transaction, open or
+     * closed, and about the record a replaced attempt is answered from (see
+     * statusOf()). A transaction that is still open is answered `redirect`
+     * as well, after the sync, so what arrives is still stored:
+     * PaymentRedirect::onHold(), a page that asks for no quote. A closed one
+     * is sent where every closed transaction is sent. A refund table that
+     * cannot be read holds nothing for this answer: it is that of an order
+     * without a refund, and PaymentStateService sets nothing to paid.
      *
      * Guarded by the order's deepLinkCode or the session customer, not by
      * _loginRequired — see OrderAccessGuard. 403 for anything else, without
@@ -133,11 +136,11 @@ class PaymentRoute
         /** @var \Hardcastle\LedgerDirect\Core\Payment\PaymentIntent $intent the record just checked, or as the sync left it */
         $intent = $this->orderTransactionService->readPaymentIntent($orderTransaction);
 
-        [$payload, $held] = $this->statusOf($orderTransaction, $intent);
+        $payload = $this->statusOf($orderTransaction, $intent);
 
         if (!$this->paymentState->isOpen($orderTransaction)) {
             $payload['redirect'] = $this->paymentRedirect->target($order, $request->get('returnUrl'));
-        } elseif ($held) {
+        } elseif ($payload['state'] === PaymentStatus::REFUND) {
             $payload['redirect'] = $this->paymentRedirect->onHold($order);
         }
 
@@ -145,36 +148,28 @@ class PaymentRoute
     }
 
     /**
-     * The status fields of an order transaction's payment record, and
-     * whether a refund of the order's money holds the transaction.
+     * The status fields of an order transaction's payment record: the core's
+     * status with the hold of the order's refunds passed in, and, once a
+     * payment is on record, its hash. The success view shows the hash with
+     * the explorer link, and a front end's order page can, too.
      *
-     * The contract's seven fields and, once a payment is on record, its
-     * hash: the success view shows it with the explorer link, and a front
-     * end's order page can, too.
+     * Every answer made from a record goes through here, also the one for a
+     * transaction that is closed and the one for a replaced attempt: none of
+     * them says `settled` of an order a refund holds, or names a sum as
+     * progress towards it.
      *
-     * While a refund holds the transaction the fields are those of the quote
-     * alone, and there is no hash. The core does not subtract refunds, so
-     * the sum on the record still counts money that went back, and `settled`
-     * would say "paid" of an order that is being paid back: a page shows
-     * that word and the sum before it follows `redirect`. This holds for
-     * every answer made from the record, also the one for a transaction
-     * that is closed and the one for a replaced attempt.
-     *
-     * @return array{0: array<string, mixed>, 1: bool}
+     * @return array<string, mixed>
      */
     private function statusOf(OrderTransactionEntity $orderTransaction, PaymentIntent $intent): array
     {
-        if ($this->refunds->holdOn($orderTransaction->getId(), $intent) !== null) {
-            return [PaymentStatus::fromIntent(self::quoteAlone($intent), $this->settlementPolicy)->toArray(), true];
-        }
-
-        $payload = PaymentStatus::fromIntent($intent, $this->settlementPolicy)->toArray();
+        $hold = $this->refunds->holdOn($orderTransaction->getId(), $intent);
+        $payload = PaymentStatus::fromIntent($intent, $this->settlementPolicy, null, $hold)->toArray();
 
         if ($intent->hash !== null) {
             $payload['hash'] = $intent->hash;
         }
 
-        return [$payload, false];
+        return $payload;
     }
 
     /**
@@ -324,14 +319,6 @@ class PaymentRoute
     }
 
     /**
-     * The record as it was quoted, without what arrived on it.
-     */
-    private static function quoteAlone(PaymentIntent $intent): PaymentIntent
-    {
-        return PaymentIntent::fromArray(['hash' => null, 'ctid' => null, 'amount_paid' => null] + $intent->toArray());
-    }
-
-    /**
      * The status answer for a request that is not about a current attempt of
      * ours: the contract's fields and `redirect`. Nothing is synced and no
      * state touched; the request only has to leave.
@@ -356,8 +343,8 @@ class PaymentRoute
         /** @var PaymentIntent $intent */
         $intent = $this->orderTransactionService->readPaymentIntent($quoted);
 
-        // "Paid" only when the order is: not while a refund holds the transaction the record is on.
-        [$payload] = $this->statusOf($quoted, $intent);
+        // "Paid" only when the order is: `refund` while a refund holds the transaction the record is on.
+        $payload = $this->statusOf($quoted, $intent);
 
         $payload['redirect'] = $attempt->currentIsQuoted()
             ? $this->paymentRedirect->paymentPage($order)

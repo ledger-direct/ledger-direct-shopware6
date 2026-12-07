@@ -116,6 +116,19 @@ Component.register('ledger-direct-refund-request', {
             return this.refund.asset.currency;
         },
 
+        /**
+         * Payments of the customer on the order after this refund: findings of their own, not
+         * transactions of the paying account, and shown apart from those.
+         */
+        paymentsAfter() {
+            return this.refund.findings.filter((finding) => finding.code === 'payment_after_refund');
+        },
+
+        /** What the paying account did that concerns this refund and did not execute it. */
+        accountFindings() {
+            return this.refund.findings.filter((finding) => finding.code !== 'payment_after_refund');
+        },
+
         statusVariant() {
             return { awaiting_execution: 'warning', executed: 'success', cancelled: 'neutral' }[this.refund.status] ?? 'neutral';
         },
@@ -335,7 +348,7 @@ Component.register('ledger-direct-refund-request', {
             const key = `ledger-direct.refund.finding.${finding.code}`;
 
             return this.$te(key)
-                ? this.$tc(key, 0, { result: finding.result || '' })
+                ? this.$tc(key, 0, { result: finding.result || '', account: finding.account || '' })
                 : this.$tc('ledger-direct.refund.finding.unknown', 0, { code: finding.code });
         },
     },

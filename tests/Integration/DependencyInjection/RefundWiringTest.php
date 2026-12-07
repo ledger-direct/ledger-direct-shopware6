@@ -7,6 +7,7 @@ use Hardcastle\LedgerDirect\Core\Xrpl\RefundService;
 use Hardcastle\LedgerDirect\Core\Xrpl\SyncService;
 use Hardcastle\LedgerDirect\Core\Xrpl\SyncThrottle;
 use Hardcastle\LedgerDirect\Core\Xrpl\XrplClient;
+use Hardcastle\LedgerDirect\Api\PaymentInfoController;
 use Hardcastle\LedgerDirect\Port\DbalRefundRepository;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -175,9 +176,26 @@ class RefundWiringTest extends TestCase
     }
 
     /**
+     * The facade lists the refunds to follow up from each chain's own table,
+     * the one its refund service writes, and syncs a receiving account with
+     * the payment sync everything else uses.
+     */
+    public function testTheFacadeReadsEachChainsOwnTableAndSyncsWithThePaymentSync(): void
+    {
+        $container = $this->getContainer();
+        $facade = $container->get(RefundFacade::class);
+
+        $this->assertSame($container->get(DbalRefundRepository::class), self::property($facade, 'xrplRefundTable'));
+        $this->assertSame($container->get('ledger_direct.xahau.refund_repository'), self::property($facade, 'xahauRefundTable'));
+        $this->assertSame(self::property(self::property($facade, 'xrplRefunds'), 'refunds'), self::property($facade, 'xrplRefundTable'));
+        $this->assertSame(self::property(self::property($facade, 'xahauRefunds'), 'refunds'), self::property($facade, 'xahauRefundTable'));
+        $this->assertSame($container->get(OrderTransactionService::class), self::property($facade, 'orderTransactions'));
+    }
+
+    /**
      * One facade for all of them: what keeps a payment from setting an order
-     * to paid, what the payment page asks, and what the scheduled task looks
-     * after are the same refunds.
+     * to paid, what the payment page and the order's payment card ask, and
+     * what the scheduled task looks after are the same refunds.
      */
     public function testTheLockThePaymentPageAndTheScheduledTaskAskTheSameFacade(): void
     {
@@ -188,6 +206,7 @@ class RefundWiringTest extends TestCase
         $this->assertSame($facade, self::property($container->get(PaymentRoute::class), 'refunds'));
         $this->assertSame($facade, self::property($container->get(XrplPaymentController::class), 'refunds'));
         $this->assertSame($facade, self::property($container->get(SettleOpenTransactionsTaskHandler::class), 'refunds'));
+        $this->assertSame($facade, self::property($container->get(PaymentInfoController::class), 'refunds'));
         $this->assertSame(
             $container->get(PaymentStateService::class),
             self::property($container->get(SettleOpenTransactionsTaskHandler::class), 'paymentState')

@@ -48,6 +48,7 @@ services:
         arguments:
             - '@Hardcastle\LedgerDirect\Service\OrderTransactionService'
             - '@Hardcastle\LedgerDirect\Core\Payment\SettlementPolicy'
+            - '@Hardcastle\LedgerDirect\Service\RefundFacade'
         calls:
             - [setContainer, ['@service_container']]
 
@@ -507,7 +508,8 @@ services:
             $stateHandler: '@Shopware\Core\Checkout\Order\Aggregate\OrderTransaction\OrderTransactionStateHandler'
             $logger: '@logger'
 
-    # One refund service, reconciler and throttle per chain, each from that chain's stack above.
+    # One refund service, reconciler, throttle and table per chain, each from that chain's stack above.
+    # The payment services sync the receiving accounts before the core looks at what they stored.
     Hardcastle\LedgerDirect\Service\RefundFacade:
         arguments:
             $xrplRefunds: '@Hardcastle\LedgerDirect\Core\Xrpl\RefundService'
@@ -519,3 +521,6 @@ services:
             $notifier: '@Hardcastle\LedgerDirect\Service\RefundNotifier'
             $booking: '@Hardcastle\LedgerDirect\Service\RefundBooking'
             $logger: '@logger'
+            $orderTransactions: '@Hardcastle\LedgerDirect\Service\OrderTransactionService'
+            $xrplRefundTable: '@Hardcastle\LedgerDirect\Port\DbalRefundRepository'
+            $xahauRefundTable: '@ledger_direct.xahau.refund_repository'

@@ -114,7 +114,7 @@
                     "LedgerDirect"
                 ],
                 "summary": "The payment status of a LedgerDirect order",
-                "description": "Is this order paid? The LedgerDirect payment-status contract (`schema_version` 1, the same seven fields every LedgerDirect plugin returns), plus `hash` once a payment is on record and `redirect` once the order no longer waits for a payment — Shopware's finalize route while the payment token lives, the order page afterwards (the external front end's where one is configured). The answer is about the order's current transaction. After a change to a payment method that is not LedgerDirect's it is a `redirect` to the order page; for a request whose `orderTransactionId` is no longer the current transaction, a `redirect` to the order's payment page. While a refund of the order's money is open or was paid out, it is a `redirect` too, with the fields of the quote alone (`waiting` or `expired`, no `amount_paid`): to the storefront's payment page, which shows a notice then, or to the external front end's order page where one is configured. While the order waits, the ledger is synced, throttled. Poll it every few seconds; only `settled` or a `redirect` ends the polling.",
+                "description": "Is this order paid? The LedgerDirect payment-status contract (`schema_version` 2, the core's eight fields), plus `hash` once a payment is on record and `redirect` once the order no longer waits for a payment — Shopware's finalize route while the payment token lives, the order page afterwards (the external front end's where one is configured). The answer is about the order's current transaction. After a change to a payment method that is not LedgerDirect's it is a `redirect` to the order page; for a request whose `orderTransactionId` is no longer the current transaction, a `redirect` to the order's payment page. While a refund of the order's money is open or was paid out, the state is `refund`, with `refund` `open` or `executed`, `amount_paid` what arrived, `shortfall` and `seconds_left` null. While the current transaction still waits for a payment it comes with a `redirect` to the storefront's payment page, which shows a notice then, or to the external front end's order page where one is configured; a transaction that no longer waits, also one marked refunded, is sent where every closed one is. While the order waits, the ledger is synced, throttled. Poll it every few seconds; only `settled` or a `redirect` ends the polling.",
                 "operationId": "readLedgerDirectPaymentStatus",
                 "parameters": [
                     {
@@ -200,7 +200,7 @@
         "schemas": {
             "LedgerDirectPaymentStatus": {
                 "type": "object",
-                "description": "The LedgerDirect payment-status contract plus the platform's `hash` and `redirect`",
+                "description": "The LedgerDirect payment-status contract, schema 2, plus the platform's `hash` and `redirect`",
                 "required": [
                     "schema_version",
                     "state",
@@ -208,13 +208,14 @@
                     "amount_requested",
                     "amount_paid",
                     "shortfall",
-                    "seconds_left"
+                    "seconds_left",
+                    "refund"
                 ],
                 "properties": {
                     "schema_version": {
                         "type": "integer",
                         "enum": [
-                            1
+                            2
                         ]
                     },
                     "state": {
@@ -224,7 +225,8 @@
                             "partial",
                             "wrong_asset",
                             "settled",
-                            "expired"
+                            "expired",
+                            "refund"
                         ]
                     },
                     "base_asset": {
@@ -243,7 +245,7 @@
                         ]
                     },
                     "amount_paid": {
-                        "description": "What arrived, in the shape of the asset that arrived; null while nothing has",
+                        "description": "What arrived, in the shape of the asset that arrived; null while nothing has. In `refund` all that arrived, also what goes back",
                         "oneOf": [
                             {
                                 "type": "number"
@@ -255,7 +257,7 @@
                         "nullable": true
                     },
                     "shortfall": {
-                        "description": "What is still due in the quoted asset; null when nothing is",
+                        "description": "What is still due in the quoted asset; null when nothing is, and in `refund`",
                         "oneOf": [
                             {
                                 "type": "number"
@@ -268,8 +270,17 @@
                     },
                     "seconds_left": {
                         "type": "integer",
-                        "description": "Seconds until the quote expires; null when the quote has no expiry or the order no longer waits",
+                        "description": "Seconds until the quote expires; null when the quote has no expiry or the order no longer waits, and in `refund`",
                         "nullable": true
+                    },
+                    "refund": {
+                        "type": "string",
+                        "enum": [
+                            "open",
+                            "executed"
+                        ],
+                        "nullable": true,
+                        "description": "Set exactly when `state` is `refund`: `open` while a refund of the order's money is being made, `executed` once it was paid out; null otherwise"
                     },
                     "hash": {
                         "type": "string",

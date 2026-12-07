@@ -7,7 +7,11 @@
                 "expired": "Cotation expirée, rien reçu",
                 "partial": "Partiellement payé",
                 "wrong_asset": "Paiement dans le mauvais actif",
-                "settled": "Payé"
+                "settled": "Payé",
+                "refund": {
+                    "open": "Remboursement en cours",
+                    "executed": "Remboursement versé"
+                }
             },
             "asset": "Actif",
             "amountRequested": "Montant demandé",
@@ -92,6 +96,7 @@
                 "paid_before": "Un paiement vers cette destination a eu lieu avant que le remboursement existe :",
                 "unreadable": "Une transaction du compte payeur vers cette destination n'a pas pu être lue :",
                 "failed_attempt": "Le registre a refusé un paiement pour ce remboursement ({result}) :",
+                "payment_after_refund": "Le client a payé cette commande après le remboursement, depuis {account} :",
                 "unknown": "Une transaction concerne ce remboursement ({code}) :"
             },
             "cancel": {

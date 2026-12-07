@@ -100,6 +100,18 @@ abstract class RefundFacadeTestCase extends TestCase
     /** @var list<array<string, mixed>> what was written as notifications */
     protected array $notifications = [];
 
+    /** @var list<array{0: string, 1: string, 2: string, 3: bool}> chain, account, network and throttled of every sync of a receiving account */
+    protected array $syncs = [];
+
+    /**
+     * @var list<array{0: string, 1: XrplTransaction}> payments on the ledger the shop's table does not
+     *     have yet, by chain: the next sync of the receiving account stores them
+     */
+    protected array $unsynced = [];
+
+    /** The node does not answer the sync of a receiving account: nothing is stored, and the sync says so. */
+    protected bool $syncFails = false;
+
     private ?RefundFacade $facade = null;
 
     protected function setUp(): void
@@ -145,6 +157,22 @@ abstract class RefundFacadeTestCase extends TestCase
         );
         $orderTransactions->shouldReceive('persistRefundCopy')->andReturnUsing(function (OrderTransactionEntity $orderTransaction, array $copy): void {
             $this->copies[] = $copy;
+        });
+        $orderTransactions->shouldReceive('syncLedger')->andReturnUsing(function (string $chain, string $account, string $network, bool $throttled): string {
+            $this->syncs[] = [$chain, $account, $network, $throttled];
+
+            if ($this->syncFails) {
+                return OrderTransactionService::SYNC_FAILED;
+            }
+
+            foreach ($this->unsynced as $key => [$onChain, $transaction]) {
+                if ($onChain === $chain && $transaction->destination === $account && $transaction->network === $network) {
+                    ($chain === 'XAHAU' ? $this->xahauPayments : $this->xrplPayments)->saveTransactions([$transaction]);
+                    unset($this->unsynced[$key]);
+                }
+            }
+
+            return OrderTransactionService::SYNC_DONE;
         });
 
         /** @var StateMachineRegistry&Mockery\MockInterface $stateMachine */
@@ -235,23 +263,38 @@ abstract class RefundFacadeTestCase extends TestCase
 
     /**
      * A payment the order received: on the ledger, and in the table as the
-     * payment sync stores it.
+     * payment sync stores it; with $synced false only on the ledger, until
+     * the next sync of the receiving account.
+     *
+     * @param int $ledger the ledger it is in; the refunds of these tests are created in the node's validated ledger
+     * @param array<string, string>|string $drops drops, or an issued amount as the ledger states it
      */
-    protected function paid(string $name, string $drops, string $chain = 'XRPL'): void
+    protected function paid(string $name, array|string $drops, string $chain = 'XRPL', int $ledger = self::PAID_IN_LEDGER, bool $synced = true, string $network = 'testnet'): void
     {
         $hash = self::hash($name);
-        $this->node->payment($hash, self::CUSTOMER, self::MERCHANT, $drops, self::PAID_IN_LEDGER, destinationTag: self::TAG);
+
+        if (is_string($drops)) {
+            $this->node->payment($hash, self::CUSTOMER, self::MERCHANT, $drops, $ledger, destinationTag: self::TAG);
+        }
 
         $tx = [
             'TransactionType' => 'Payment', 'Account' => self::CUSTOMER, 'Destination' => self::MERCHANT,
-            'DestinationTag' => self::TAG, 'Amount' => $drops, 'hash' => $hash, 'ledger_index' => self::PAID_IN_LEDGER,
+            'DestinationTag' => self::TAG, 'Amount' => $drops, 'hash' => $hash, 'ledger_index' => $ledger,
         ];
 
-        ($chain === 'XAHAU' ? $this->xahauPayments : $this->xrplPayments)->saveTransactions([new XrplTransaction(
-            network: 'testnet', ledgerIndex: (string) self::PAID_IN_LEDGER, hash: $hash, ctid: 'C0000FA000010001',
+        $transaction = new XrplTransaction(
+            network: $network, ledgerIndex: (string) $ledger, hash: $hash, ctid: 'C0000FA000010001',
             account: self::CUSTOMER, destination: self::MERCHANT, destinationTag: self::TAG, date: 848500511,
             meta: ['TransactionResult' => 'tesSUCCESS', 'delivered_amount' => $drops], tx: $tx,
-        )]);
+        );
+
+        if (!$synced) {
+            $this->unsynced[] = [$chain, $transaction];
+
+            return;
+        }
+
+        ($chain === 'XAHAU' ? $this->xahauPayments : $this->xrplPayments)->saveTransactions([$transaction]);
     }
 
     /**

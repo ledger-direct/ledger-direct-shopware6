@@ -7,7 +7,11 @@
                 "expired": "Koersofferte verlopen, niets ontvangen",
                 "partial": "Gedeeltelijk betaald",
                 "wrong_asset": "Betaling in het verkeerde asset",
-                "settled": "Betaald"
+                "settled": "Betaald",
+                "refund": {
+                    "open": "Terugbetaling loopt",
+                    "executed": "Terugbetaling uitbetaald"
+                }
             },
             "asset": "Asset",
             "amountRequested": "Gevraagd bedrag",
@@ -92,6 +96,7 @@
                 "paid_before": "Naar deze bestemming is al betaald voordat de terugbetaling bestond:",
                 "unreadable": "Een transactie van het betalende account naar deze bestemming kon niet worden gelezen:",
                 "failed_attempt": "Het ledger heeft een betaling voor deze terugbetaling geweigerd ({result}):",
+                "payment_after_refund": "De klant heeft na de terugbetaling op deze bestelling betaald, vanaf {account}:",
                 "unknown": "Een transactie betreft deze terugbetaling ({code}):"
             },
             "cancel": {

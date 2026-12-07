@@ -19,21 +19,18 @@ use Throwable;
  *
  * - **A finding:** a transaction of the paying account that concerns a
  *   refund and is not its execution (paid without the tag, in another
- *   amount, twice, after a cancellation, refused by the ledger). A finding
- *   is news exactly once: the core hands it out in the pass that found it
- *   and stores it on the refund, and a later pass does not name it again.
- *   So whoever gets a pass's result has to tell somebody, or the merchant
+ *   amount, twice, after a cancellation, refused by the ledger), or a
+ *   payment of the customer on the order after its refund. A finding is
+ *   news exactly once: the core hands it out in the pass that found it and
+ *   stores it on the refund, and a later pass does not name it again. So
+ *   whoever gets a pass's result has to tell somebody, or the merchant
  *   learns of the finding only by opening that order. Told is everybody who
- *   may read orders.
+ *   may read orders, with a sentence for the customer's payment of its own:
+ *   it did not come from the paying account.
  * - **A destination somebody entered:** a refund that does not go back to
  *   the account the payment came from goes where a user of the shop said.
  *   Whoever may change orders may enter one, so everybody who may change
  *   orders is told who did, for which order and where to.
- * - **A payment on an order with a refund:** while a refund of an order's
- *   money is open or executed, no payment sets the order to paid, because
- *   the sum it would settle with still contains the refunded money. The
- *   merchant decides what a payment is that arrives in that time, so
- *   everybody who may read orders is told of each one.
  *
  * The row is written to the `notification` entity directly: the service in
  * front of it lives in another namespace in Shopware 6.6 than in 6.7 and is
@@ -65,9 +62,9 @@ class RefundNotifier
     private const DESTINATION_PRIVILEGES = ['order:update'];
 
     /**
-     * With these two, the longest message is 251 characters (a finding),
-     * 248 (an entered destination with a tag of ten digits) or 231 (a
-     * payment on an order with a refund).
+     * With these two, the longest message is 251 characters (a finding of
+     * the paying account), 232 (a payment after a refund) or 248 (an entered
+     * destination with a tag of ten digits).
      */
     private const MAX_ORDER_NUMBER_LENGTH = 24;
     private const MAX_USER_NAME_LENGTH = 64;
@@ -94,34 +91,23 @@ class RefundNotifier
             'result' => $finding->result,
         ]);
 
+        if ($finding->code === RefundFinding::PAYMENT_AFTER_REFUND) {
+            // The customer's payment on the order, not a transaction of the paying account.
+            $this->notify($refund, 'warning', self::FINDING_PRIVILEGES, static fn (?string $orderNumber): string => sprintf(
+                'LedgerDirect: a payment arrived for %s after a refund of its money was created (%s, %s). Open the order to see what arrived.',
+                $orderNumber === null ? 'an order' : 'order ' . self::fit($orderNumber, self::MAX_ORDER_NUMBER_LENGTH),
+                $finding->code,
+                $finding->hash
+            ));
+
+            return;
+        }
+
         $this->notify($refund, 'warning', self::FINDING_PRIVILEGES, static fn (?string $orderNumber): string => sprintf(
             'LedgerDirect: a transaction of the paying account concerns a refund%s and did not execute it (%s, %s). Open the order to see what happened.',
             $orderNumber === null ? '' : ' of order ' . self::fit($orderNumber, self::MAX_ORDER_NUMBER_LENGTH),
             $finding->code,
             $finding->hash
-        ));
-    }
-
-    /**
-     * A payment arrived on an order this refund holds. The order was not set
-     * to paid by it, whether the payment would have settled it or not.
-     *
-     * @param string $hash the newest transaction that paid towards the order
-     */
-    public function paymentOnHeldOrder(Refund $refund, string $hash): void
-    {
-        $this->logger->warning('LedgerDirect: payment on an order with a refund, the order is not set to paid by itself', [
-            'refund' => $refund->id,
-            'chain' => $refund->chain,
-            'network' => $refund->network,
-            'order_transaction' => $refund->platformReference,
-            'hash' => $hash,
-        ]);
-
-        $this->notify($refund, 'warning', self::FINDING_PRIVILEGES, static fn (?string $orderNumber): string => sprintf(
-            'LedgerDirect: a payment arrived%s, which has a refund. The order was not set to paid by itself (%s). Open the order to see what arrived.',
-            $orderNumber === null ? ' for an order' : ' for order ' . self::fit($orderNumber, self::MAX_ORDER_NUMBER_LENGTH),
-            $hash
         ));
     }
 

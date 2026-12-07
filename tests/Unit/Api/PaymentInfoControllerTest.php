@@ -5,8 +5,11 @@ namespace Hardcastle\LedgerDirect\Tests\Unit\Api;
 use Hardcastle\LedgerDirect\Api\PaymentInfoController;
 use Hardcastle\LedgerDirect\Components\PaymentHandler\UsdcPaymentHandler;
 use Hardcastle\LedgerDirect\Core\Payment\PaymentIntent;
+use Hardcastle\LedgerDirect\Core\Payment\PaymentStatus;
 use Hardcastle\LedgerDirect\Core\Payment\SettlementPolicy;
 use Hardcastle\LedgerDirect\Service\OrderTransactionService;
+use Hardcastle\LedgerDirect\Service\RefundFacade;
+use Hardcastle\LedgerDirect\Tests\Mock\RefundStack;
 use InvalidArgumentException;
 use Mockery;
 use Mockery\Adapter\Phpunit\MockeryPHPUnitIntegration;
@@ -29,10 +32,14 @@ class PaymentInfoControllerTest extends TestCase
 
     private Context $context;
 
+    /** @var RefundFacade&Mockery\MockInterface no refund holds the order unless a test says so */
+    private RefundFacade $refunds;
+
     protected function setUp(): void
     {
         $this->orderTransactionService = Mockery::mock(OrderTransactionService::class);
         $this->context = Context::createDefaultContext();
+        $this->refunds = RefundStack::none();
     }
 
     public function testOurTransactionWithARecordAnswersStatusAndDisplay(): void
@@ -48,6 +55,28 @@ class PaymentInfoControllerTest extends TestCase
         self::assertSame('partial', $payload['status']['state']);
         self::assertSame('30', $payload['display']['shortfall'], 'the plain decimal as the core states it, no trailing zeros');
         self::assertSame('https://testnet.xrpl.org/transactions/HASH-HALF', $payload['display']['explorerUrl']);
+    }
+
+    /**
+     * The card is a status answer like the payment page's: the hold of the
+     * order's refunds goes to the core, and the card says `refund`, with
+     * what arrived and nothing as still due.
+     */
+    public function testWhileARefundHoldsTheOrderTheCardSaysRefundAndNothingIsDue(): void
+    {
+        $transaction = $this->transaction(UsdcPaymentHandler::class);
+        $intent = $this->usdcQuote()->withFulfillment('HASH-HALF', ['currency' => '5553444300000000000000000000000000000000', 'value' => '10', 'issuer' => 'rHuGNhqTG32mfmAvWA8hUyWRLV3tCSwKQt']);
+        $this->orderTransactionService->shouldReceive('readPaymentIntent')->with($transaction)->andReturn($intent);
+        $this->refunds->shouldReceive('holdOn')->once()->with(self::TX_ID, $intent)->andReturn(PaymentStatus::HOLD_OPEN);
+
+        $payload = json_decode((string) $this->controller()->info(self::TX_ID, $this->context)->getContent(), true);
+
+        self::assertSame('refund', $payload['status']['state']);
+        self::assertSame('open', $payload['status']['refund']);
+        self::assertSame(2, $payload['status']['schema_version']);
+        self::assertSame('10', $payload['display']['amountPaid']);
+        self::assertNull($payload['display']['shortfall']);
+        self::assertNull($payload['status']['shortfall']);
     }
 
     public function testAnotherPaymentMethodsTransactionIs404(): void
@@ -91,7 +120,7 @@ class PaymentInfoControllerTest extends TestCase
 
     private function controller(): PaymentInfoController
     {
-        return new PaymentInfoController($this->orderTransactionService, new SettlementPolicy());
+        return new PaymentInfoController($this->orderTransactionService, new SettlementPolicy(), $this->refunds);
     }
 
     private function transaction(string $handlerIdentifier): OrderTransactionEntity

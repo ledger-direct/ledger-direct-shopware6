@@ -7,7 +7,11 @@
                 "expired": "Kursgültigkeit abgelaufen, nichts eingegangen",
                 "partial": "Teilweise bezahlt",
                 "wrong_asset": "Zahlung im falschen Asset",
-                "settled": "Bezahlt"
+                "settled": "Bezahlt",
+                "refund": {
+                    "open": "Erstattung läuft",
+                    "executed": "Erstattung ausgezahlt"
+                }
             },
             "asset": "Asset",
             "amountRequested": "Geforderter Betrag",
@@ -92,6 +96,7 @@
                 "paid_before": "An dieses Ziel wurde schon gezahlt, bevor es die Erstattung gab:",
                 "unreadable": "Eine Transaktion des zahlenden Kontos an dieses Ziel konnte nicht gelesen werden:",
                 "failed_attempt": "Der Ledger hat eine Zahlung für diese Erstattung abgelehnt ({result}):",
+                "payment_after_refund": "Der Kunde hat nach der Erstattung auf diese Bestellung gezahlt, von {account}:",
                 "unknown": "Eine Transaktion betrifft diese Erstattung ({code}):"
             },
             "cancel": {

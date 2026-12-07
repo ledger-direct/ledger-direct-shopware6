@@ -3,14 +3,17 @@
 namespace Hardcastle\LedgerDirect\Tests\Unit\Service;
 
 use Hardcastle\LedgerDirect\Core\Payment\PaymentIntent;
+use Hardcastle\LedgerDirect\Core\Payment\PaymentStatus;
 use Hardcastle\LedgerDirect\Core\Refund\Refund;
-use Hardcastle\LedgerDirect\Service\RefundFacade;
+use Hardcastle\LedgerDirect\Core\Refund\RefundDestination;
+use Hardcastle\LedgerDirect\Core\Xrpl\LedgerAmount;
 use Hardcastle\LedgerDirect\Tests\Mock\RefundStack;
 use RuntimeException;
 
 /**
- * Which refund holds an order transaction: while it does, no payment sets
- * the transaction to paid by itself and the payment page asks for nothing.
+ * Which refund holds an order transaction, by the core's rule: while it
+ * does, no payment sets the transaction to paid by itself, the payment page
+ * asks for nothing, and every status answer is `refund`.
  */
 class RefundHoldTest extends RefundFacadeTestCase
 {
@@ -28,7 +31,7 @@ class RefundHoldTest extends RefundFacadeTestCase
         $refund = $this->refund(['amount' => '10']);
 
         $this->assertSame($refund->id, $this->facade()->holding(self::ORDER_TRANSACTION, self::xrpQuote())?->id);
-        $this->assertSame(RefundFacade::HOLD_OPEN, $this->facade()->holdOn(self::ORDER_TRANSACTION, self::xrpQuote()));
+        $this->assertSame(PaymentStatus::HOLD_OPEN, $this->facade()->holdOn(self::ORDER_TRANSACTION, self::xrpQuote()));
     }
 
     public function testItStillHoldsOnceItIsExecuted(): void
@@ -39,7 +42,7 @@ class RefundHoldTest extends RefundFacadeTestCase
         $this->look($refund);
 
         $this->assertSame($refund->id, $this->facade()->holding(self::ORDER_TRANSACTION, self::xrpQuote())?->id);
-        $this->assertSame(RefundFacade::HOLD_EXECUTED, $this->facade()->holdOn(self::ORDER_TRANSACTION, self::xrpQuote()));
+        $this->assertSame(PaymentStatus::HOLD_EXECUTED, $this->facade()->holdOn(self::ORDER_TRANSACTION, self::xrpQuote()));
     }
 
     /**
@@ -55,7 +58,7 @@ class RefundHoldTest extends RefundFacadeTestCase
         $open = $this->refund(['amount' => '5']);
 
         $this->assertSame($open->id, $this->facade()->holding(self::ORDER_TRANSACTION, self::xrpQuote())?->id);
-        $this->assertSame(RefundFacade::HOLD_OPEN, $this->facade()->holdOn(self::ORDER_TRANSACTION, self::xrpQuote()));
+        $this->assertSame(PaymentStatus::HOLD_OPEN, $this->facade()->holdOn(self::ORDER_TRANSACTION, self::xrpQuote()));
     }
 
     /** Also when the open one is the older of the two. */
@@ -69,7 +72,7 @@ class RefundHoldTest extends RefundFacadeTestCase
 
         $this->assertTrue($this->stored($executed)->isExecuted());
         $this->assertSame($open->id, $this->facade()->holding(self::ORDER_TRANSACTION, self::xrpQuote())?->id);
-        $this->assertSame(RefundFacade::HOLD_OPEN, $this->facade()->holdOn(self::ORDER_TRANSACTION, self::xrpQuote()));
+        $this->assertSame(PaymentStatus::HOLD_OPEN, $this->facade()->holdOn(self::ORDER_TRANSACTION, self::xrpQuote()));
     }
 
     /** Withdrawn, the order can be paid again. */
@@ -124,6 +127,26 @@ class RefundHoldTest extends RefundFacadeTestCase
         );
 
         $this->assertNull($this->facade()->holding(self::ORDER_TRANSACTION, $stellar));
+        $this->assertNull($this->facade()->holdOn(self::ORDER_TRANSACTION, $stellar));
+        $this->assertSame([], $this->logger->records(), 'no table was asked, so none failed');
+    }
+
+    /**
+     * The same account and tag exist on the test network and the main one.
+     * A refund of test money does not hold an order quoted on the other
+     * network: the core's rule, not a filter of the plugin's own.
+     */
+    public function testARefundOnAnotherNetworkHoldsNothing(): void
+    {
+        $this->xrplRefunds->insert(Refund::request(
+            id: str_repeat('b', 32), chain: 'XRPL', network: 'mainnet', purpose: Refund::PURPOSE_ORDER_REFUND,
+            platformReference: self::ORDER_TRANSACTION, sourceHash: self::hash('A'), serial: 1, payingAccount: self::MERCHANT,
+            destination: new RefundDestination(self::CUSTOMER, 7, RefundDestination::ORIGIN_STATED),
+            amount: LedgerAmount::native('10'), reference: str_repeat('D', 64), createdAt: self::NOW, createdLedger: 5000, createdBy: 'm.jansen',
+        ));
+
+        $this->assertNull($this->facade()->holding(self::ORDER_TRANSACTION, self::xrpQuote()));
+        $this->assertNull($this->facade()->holdOn(self::ORDER_TRANSACTION, self::xrpQuote()));
     }
 
     public function testOnXahauTheXahauTableIsAsked(): void
@@ -133,13 +156,15 @@ class RefundHoldTest extends RefundFacadeTestCase
         $refund = $this->refund(['amount' => '10']);
 
         $this->assertSame($refund->id, $this->facade()->holding(self::ORDER_TRANSACTION, self::xahQuote())?->id);
+        $this->assertSame(PaymentStatus::HOLD_OPEN, $this->facade()->holdOn(self::ORDER_TRANSACTION, self::xahQuote()));
         $this->assertNull($this->facade()->holding(self::ORDER_TRANSACTION, self::xrpQuote()), 'and the XRP Ledger knows nothing of it');
     }
 
     /**
      * What an unreadable table means is not the same everywhere, so
-     * holding() does not decide it. For the payment page it holds nothing:
-     * a customer is not kept from paying because a table cannot be read.
+     * holding() does not decide it. For the payment page and every status
+     * answer it holds nothing: a customer is not kept from paying because a
+     * table cannot be read.
      */
     public function testATableThatCannotBeReadIsThrownByHoldingAndHoldsNothingForThePage(): void
     {
@@ -148,7 +173,7 @@ class RefundHoldTest extends RefundFacadeTestCase
         $this->xrplRefunds->unreadable = true;
 
         $this->assertNull($this->facade()->holdOn(self::ORDER_TRANSACTION, self::xrpQuote()));
-        $this->assertTrue($this->logged('error', 'LedgerDirect: the refunds of an order transaction could not be read for its payment page'));
+        $this->assertTrue($this->logged('error', 'LedgerDirect: the refunds of an order transaction could not be read for its payment status'));
 
         $this->expectException(RuntimeException::class);
         $this->facade()->holding(self::ORDER_TRANSACTION, self::xrpQuote());

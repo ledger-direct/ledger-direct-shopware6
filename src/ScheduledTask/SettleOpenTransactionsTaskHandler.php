@@ -22,10 +22,12 @@ use Throwable;
  * so that a refund found executed in this run is on its order before a payment is matched to it.
  *
  * Then the configured receiving account of every enabled chain is synced on every run, then one node
- * request per further receiving account and network of the open orders,
- * then every open order matched against the local transaction table — not one sync per
- * order. Unthrottled: this is the safety net on its own schedule, the
- * throttle is for the payment page that anyone can poll.
+ * request per further receiving account and network of the open orders and of the orders with a
+ * refund that is followed up, each once. Then the core looks for payments on those orders after
+ * their refund and every finding is told (RefundFacade::lookForPaymentsAfter()): it reads the
+ * transaction table only, so it comes after the sync. Then every open order is matched against the
+ * local transaction table — not one sync per order. Unthrottled: this is the safety net on its own
+ * schedule, the throttle is for the payment page that anyone can poll.
  *
  * Which further accounts to sync is read from the open orders themselves, not
  * only from the configuration: a shop with a test phase has orders on both networks,
@@ -50,8 +52,9 @@ final class SettleOpenTransactionsTaskHandler extends ScheduledTaskHandler
     {
         $context = Context::createCLIContext();
 
-        // Nothing in it throws: a refund that cannot be looked after must not keep an order from being settled.
+        // Nothing in these throws: a refund that cannot be looked after must not keep an order from being settled.
         $refunds = $this->refunds->lookAfterWatched();
+        $followedUp = $this->refunds->followedUpOrders($context);
 
         $transactions = $this->orderTransactionService->findOpenLedgerDirectTransactions($context);
 
@@ -81,9 +84,16 @@ final class SettleOpenTransactionsTaskHandler extends ScheduledTaskHandler
             $matchable[] = $transaction;
         }
 
+        // A refunded order is closed and not among the open ones; its account is read all the same.
+        foreach ($followedUp as $intent) {
+            $accounts[$intent->chain . '|' . $intent->network . '|' . $intent->destinationAccount] = [$intent->chain, $intent->destinationAccount, $intent->network];
+        }
+
         foreach ($accounts as [$chain, $account, $network]) {
             $this->orderTransactionService->syncLedger($chain, $account, $network, throttled: false);
         }
+
+        $refunds['payments_after_refund'] = $this->refunds->lookForPaymentsAfter($followedUp);
 
         $settled = 0;
 

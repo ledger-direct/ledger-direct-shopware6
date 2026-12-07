@@ -3,6 +3,7 @@
 namespace Hardcastle\LedgerDirect\Tests\Unit\SalesChannel;
 
 use Hardcastle\LedgerDirect\Core\Payment\PaymentIntent;
+use Hardcastle\LedgerDirect\Core\Payment\PaymentStatus;
 use Hardcastle\LedgerDirect\Core\Payment\SettlementPolicy;
 use Hardcastle\LedgerDirect\Core\Price\OraclesDisagreeException;
 use Hardcastle\LedgerDirect\Exception\NoPaymentIntentException;
@@ -107,18 +108,19 @@ class PaymentRouteTest extends TestCase
 
         $payload = $this->check();
 
-        $this->assertSame(1, $payload['schema_version']);
+        $this->assertSame(2, $payload['schema_version']);
         $this->assertSame('waiting', $payload['state']);
         $this->assertSame('XRP', $payload['base_asset']);
         $this->assertSame(40.0, $payload['amount_requested']);
         $this->assertNull($payload['amount_paid']);
         $this->assertNull($payload['shortfall']);
         $this->assertGreaterThan(200, $payload['seconds_left']);
+        $this->assertNull($payload['refund'], 'no refund holds the order');
         $this->assertArrayNotHasKey('redirect', $payload);
         $this->assertSame(
-            ['schema_version', 'state', 'base_asset', 'amount_requested', 'amount_paid', 'shortfall', 'seconds_left'],
+            ['schema_version', 'state', 'base_asset', 'amount_requested', 'amount_paid', 'shortfall', 'seconds_left', 'refund'],
             array_keys($payload),
-            'the seven contract fields, in contract order'
+            'the eight contract fields of status schema 2, in contract order'
         );
     }
 
@@ -199,7 +201,7 @@ class PaymentRouteTest extends TestCase
         $this->assertNull($payload['shortfall']);
         $this->assertSame('HASH', $payload['hash'], 'the payment on record, for the success view and a front end\'s order page');
         $this->assertSame('https://shop.example/account/order/the-code', $payload['redirect']);
-        $this->assertSame(['schema_version', 'state', 'base_asset', 'amount_requested', 'amount_paid', 'shortfall', 'seconds_left', 'hash', 'redirect'], array_keys($payload), 'the contract, then the platform\'s additions');
+        $this->assertSame(['schema_version', 'state', 'base_asset', 'amount_requested', 'amount_paid', 'shortfall', 'seconds_left', 'refund', 'hash', 'redirect'], array_keys($payload), 'the contract, then the platform\'s additions');
     }
 
     /**
@@ -463,6 +465,29 @@ class PaymentRouteTest extends TestCase
             $this->assertStringContainsString('still waits for a payment', $conflict, $path . ': only an order that still waits gets the 409');
             $this->assertSame(1, substr_count($conflict, RefundInProgressException::ERROR_CODE), $path . ': one rule for the refusal, not a second one without the condition');
         }
+    }
+
+    /**
+     * The status the document describes is the core's: its schema version,
+     * its states with `refund`, its fields in its order, `refund` with the
+     * two holds. A front end that validates the answer against the document
+     * would otherwise refuse the first `refund` it is sent.
+     */
+    public function testTheOpenApiDocumentDescribesTheCoresStatusSchema(): void
+    {
+        $schema = json_decode((string) file_get_contents(__DIR__ . '/../../../src/Resources/Schema/StoreApi/paths/ledger-direct-payment.json'), true, 512, \JSON_THROW_ON_ERROR);
+        $status = $schema['components']['schemas']['LedgerDirectPaymentStatus'];
+        $core = PaymentStatus::fromIntent($this->xrpQuote(), new SettlementPolicy(), null, PaymentStatus::HOLD_OPEN)->toArray();
+
+        $this->assertSame([PaymentStatus::SCHEMA_VERSION], $status['properties']['schema_version']['enum']);
+        $this->assertSame(array_keys($core), $status['required']);
+        $this->assertSame([...array_keys($core), 'hash', 'redirect'], array_keys($status['properties']));
+        $this->assertSame(
+            [PaymentStatus::WAITING, PaymentStatus::PARTIAL, PaymentStatus::WRONG_ASSET, PaymentStatus::SETTLED, PaymentStatus::EXPIRED, PaymentStatus::REFUND],
+            $status['properties']['state']['enum']
+        );
+        $this->assertSame([PaymentStatus::HOLD_OPEN, PaymentStatus::HOLD_EXECUTED], $status['properties']['refund']['enum']);
+        $this->assertTrue($status['properties']['refund']['nullable']);
     }
 
     /**

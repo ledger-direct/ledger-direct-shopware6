@@ -96,6 +96,23 @@ class RefundNodeStub implements ClientInterface
         return $this;
     }
 
+    /**
+     * `account_tx` of the receiving account lists a payment too, as a node
+     * does, for a test whose payment the shop's own sync is to read. Only
+     * where a test asks for it: elsewhere a paying account lists what it
+     * sent and nothing else.
+     */
+    public function received(string $account, string $hash): self
+    {
+        $entry = $this->transactions[$hash];
+        $tx = array_diff_key($entry, ['meta' => true, 'validated' => true, 'status' => true]);
+        // The sync stores a payment with its CTID: ledger, index in it, network.
+        $tx['ctid'] = sprintf('C%07X%04X%04X', $tx['ledger_index'], 1, 1);
+        $this->sent[$account][] = ['meta' => $entry['meta'], 'tx' => $tx, 'validated' => true];
+
+        return $this;
+    }
+
     public function sendRequest(RequestInterface $request): ResponseInterface
     {
         $body = json_decode((string) $request->getBody(), true);

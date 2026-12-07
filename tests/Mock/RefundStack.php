@@ -25,9 +25,9 @@ use Shopware\Core\System\StateMachine\StateMachineRegistry;
 /**
  * The refund facade as services.yaml builds it, for tests that bring their
  * own tables and their own node: per chain a client, a reconciler with a
- * cache, a refund service that cancels with that reconciler, and a throttle
- * in the key space `refund`, and the booking on the same two refund
- * services. The core's classes are the real ones.
+ * cache, a refund service that cancels with that reconciler, a throttle in
+ * the key space `refund` and the refund table, and the booking on the same
+ * two refund services. The core's classes are the real ones.
  *
  * That the shop's container wires the same is RefundWiringTest's subject,
  * not this class's.
@@ -62,6 +62,7 @@ final class RefundStack
 
         $xrplService = new RefundService($xrplClient, $xrplPayments, $xrplRefunds, $logger, $clock, 'XRPL', 'a-secret', $xrplReconciler);
         $xahauService = new RefundService($xahauClient, $xahauPayments, $xahauRefunds, $logger, $clock, 'XAHAU', 'a-secret', $xahauReconciler);
+        $orderTransactions ??= self::noOrderTransactions();
 
         return new RefundFacade(
             $xrplService,
@@ -74,13 +75,17 @@ final class RefundStack
             new RefundBooking(
                 $xrplService,
                 $xahauService,
-                $orderTransactions ?? self::noOrderTransactions(),
+                $orderTransactions,
                 // Without an order transaction nothing is asked of the state machine: a call fails the test.
                 $stateMachine ?? Mockery::mock(StateMachineRegistry::class),
                 $stateHandler ?? Mockery::mock(OrderTransactionStateHandler::class),
                 $logger,
             ),
             $logger,
+            $orderTransactions,
+            $xrplRefunds,
+            $xahauRefunds,
+            $clock,
         );
     }
 
@@ -97,16 +102,22 @@ final class RefundStack
         $facade->shouldReceive('lookAfterWatched')->andReturn(
             ['accounts' => 0, 'incomplete' => 0, 'executed' => 0, 'findings' => 0, 'unreachable' => 0, 'booked' => 0, 'failed' => 0]
         )->byDefault();
+        $facade->shouldReceive('followedUpOrders')->andReturn([])->byDefault();
+        $facade->shouldReceive('lookForPaymentsAfter')->andReturn(0)->byDefault();
 
         return $facade;
     }
 
-    /** A shop whose order transactions are gone: a booking finds none and says so on the refund. */
+    /**
+     * A shop whose order transactions are gone: a booking finds none and says so on the refund.
+     * Its receiving accounts are synced without a node: the test's tables hold what it gave them.
+     */
     private static function noOrderTransactions(): OrderTransactionService
     {
         /** @var OrderTransactionService&Mockery\MockInterface $orderTransactions */
         $orderTransactions = Mockery::mock(OrderTransactionService::class);
         $orderTransactions->shouldReceive('getOrderTransactionById')->andReturn(null)->byDefault();
+        $orderTransactions->shouldReceive('syncLedger')->andReturn(OrderTransactionService::SYNC_DONE)->byDefault();
 
         return $orderTransactions;
     }

@@ -5,6 +5,7 @@ namespace Hardcastle\LedgerDirect\Api;
 use Hardcastle\LedgerDirect\Core\Payment\SettlementPolicy;
 use Hardcastle\LedgerDirect\Presentation\PaymentInfoPresenter;
 use Hardcastle\LedgerDirect\Service\OrderTransactionService;
+use Hardcastle\LedgerDirect\Service\RefundFacade;
 use InvalidArgumentException;
 use Shopware\Core\Framework\Context;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -19,6 +20,8 @@ use Symfony\Component\Routing\Attribute\Route;
  * computed on the server (PaymentInfoPresenter). Whoever may read the order
  * may read this (`order:read`). 404 for a transaction that is not one of
  * ours or has no payment record, 422 for a record the plugin cannot read.
+ * A status answer like the payment page's: the hold of the order's refunds
+ * is passed to the core (RefundFacade::holdOn()).
  */
 #[Route(defaults: ['_routeScope' => ['api']])]
 class PaymentInfoController extends AbstractController
@@ -29,6 +32,7 @@ class PaymentInfoController extends AbstractController
     public function __construct(
         private readonly OrderTransactionService $orderTransactionService,
         private readonly SettlementPolicy $settlementPolicy,
+        private readonly RefundFacade $refunds,
     ) {
     }
 
@@ -56,6 +60,10 @@ class PaymentInfoController extends AbstractController
             return new JsonResponse(['error' => 'no_payment_intent'], Response::HTTP_NOT_FOUND);
         }
 
-        return new JsonResponse(PaymentInfoPresenter::present($intent, $this->settlementPolicy));
+        return new JsonResponse(PaymentInfoPresenter::present(
+            $intent,
+            $this->settlementPolicy,
+            $this->refunds->holdOn($orderTransaction->getId(), $intent)
+        ));
     }
 }

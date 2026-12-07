@@ -52,7 +52,7 @@ class AdministrationRefundTest extends TestCase
         $this->assertStringContainsString('ok      dialog: what was typed leaves as text, as it was typed', $report, 'the run did not reach the dialog');
         $this->assertStringContainsString('ok      tile: opening the order asks no node', $report, 'the run did not reach the tile');
         $this->assertStringNotContainsString('FAILED', $report);
-        $this->assertGreaterThanOrEqual(55, substr_count($report, "\nok      ") + 1, 'cases have gone missing');
+        $this->assertGreaterThanOrEqual(61, substr_count($report, "\nok      ") + 1, 'cases have gone missing');
     }
 
     /**

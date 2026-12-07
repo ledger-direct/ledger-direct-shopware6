@@ -198,9 +198,9 @@ class PaymentRouteCurrentTransactionTest extends TestCase
         $this->assertSame('XRP', $payload['base_asset'], 'the contract\'s fields, from the record the order still has');
         $this->assertSame('waiting', $payload['state']);
         $this->assertSame(
-            ['schema_version', 'state', 'base_asset', 'amount_requested', 'amount_paid', 'shortfall', 'seconds_left', 'redirect'],
+            ['schema_version', 'state', 'base_asset', 'amount_requested', 'amount_paid', 'shortfall', 'seconds_left', 'refund', 'redirect'],
             array_keys($payload),
-            'the poll contract as it is: no new field'
+            'the poll contract as it is: no field of the platform\'s own beyond the redirect'
         );
     }
 
