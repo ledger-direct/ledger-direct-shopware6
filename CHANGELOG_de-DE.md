@@ -43,6 +43,7 @@
 - Der Zahlungsbeleg wird an einer Bestelltransaktion nur noch unter seinem eigenen Zusatzfeld
   geschrieben. Bisher wurden die übrigen Zusatzfelder der Transaktion mitgeschrieben, so wie sie
   einen Moment vorher geladen worden waren, und eine Änderung dazwischen ging verloren.
+- Der Teil in der Administration lädt auch unter Shopware 6.6: Neben dem Build für 6.7 liegt einer für 6.6.
 
 # 1.12.1
 - Shop zum Ausprobieren (`dev/try`): RLUSD und USDC werden einzeln eingeschaltet. Solange ein
