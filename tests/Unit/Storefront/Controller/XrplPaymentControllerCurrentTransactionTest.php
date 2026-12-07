@@ -3,6 +3,7 @@
 namespace Hardcastle\LedgerDirect\Tests\Unit\Storefront\Controller;
 
 use Hardcastle\LedgerDirect\Core\Payment\PaymentIntent;
+use Hardcastle\LedgerDirect\Core\Payment\PaymentStatus;
 use Hardcastle\LedgerDirect\Core\Payment\SettlementPolicy;
 use Hardcastle\LedgerDirect\Installer\PaymentMethodInstaller;
 use Hardcastle\LedgerDirect\Presentation\PageLogo;
@@ -304,8 +305,8 @@ class XrplPaymentControllerCurrentTransactionTest extends TestCase
      * for nothing: no address, no tag, no amount, no payment request, and
      * nothing that would start the poll. The ledger is synced all the same.
      */
-    #[TestWith([RefundFacade::HOLD_OPEN])]
-    #[TestWith([RefundFacade::HOLD_EXECUTED])]
+    #[TestWith([PaymentStatus::HOLD_OPEN])]
+    #[TestWith([PaymentStatus::HOLD_EXECUTED])]
     public function testWhileARefundHoldsTheOrderThePageShowsANoticeInsteadOfThePaymentRequest(string $hold): void
     {
         $partlyPaid = $this->transaction('tx-xrp', 'paid_partially', $this->xrpQuote()->withFulfillment('HASH', 16.0, 'CTID'), PaymentMethodInstaller::XRP_PAYMENT_ID);
@@ -344,7 +345,7 @@ class XrplPaymentControllerCurrentTransactionTest extends TestCase
     {
         $expired = $this->transaction('tx-xrp', 'open', $this->xrpQuote(expiry: time() - 60), PaymentMethodInstaller::XRP_PAYMENT_ID);
         $this->givenOrder($expired);
-        $this->refunds->shouldReceive('holdOn')->once()->with('tx-xrp', Mockery::type(PaymentIntent::class))->andReturn(RefundFacade::HOLD_OPEN);
+        $this->refunds->shouldReceive('holdOn')->once()->with('tx-xrp', Mockery::type(PaymentIntent::class))->andReturn(PaymentStatus::HOLD_OPEN);
         $this->orderTransactionService->shouldReceive('prepareOrderTransaction')->never();
 
         $response = $this->refresh(['deepLinkCode' => 'the-code', 'orderTransactionId' => 'tx-xrp']);

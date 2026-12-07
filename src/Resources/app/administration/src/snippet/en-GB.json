@@ -7,7 +7,11 @@
                 "expired": "Quote expired, nothing received",
                 "partial": "Partially paid",
                 "wrong_asset": "Payment in the wrong asset",
-                "settled": "Paid"
+                "settled": "Paid",
+                "refund": {
+                    "open": "Refund in progress",
+                    "executed": "Refund paid out"
+                }
             },
             "asset": "Asset",
             "amountRequested": "Amount requested",
@@ -92,6 +96,7 @@
                 "paid_before": "A payment to this destination was made before the refund existed:",
                 "unreadable": "A transaction of the paying account to this destination could not be read:",
                 "failed_attempt": "The ledger refused a payment for this refund ({result}):",
+                "payment_after_refund": "The customer paid on this order after the refund, from {account}:",
                 "unknown": "A transaction concerns this refund ({code}):"
             },
             "cancel": {

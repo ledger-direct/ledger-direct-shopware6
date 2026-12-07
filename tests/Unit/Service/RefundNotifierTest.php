@@ -115,16 +115,19 @@ class RefundNotifierTest extends TestCase
         $orderNumber = str_repeat('N', 64);
         $notifier = new RefundNotifier($notifications, $this->orderTransactions($orderNumber), $this->logger);
 
-        foreach (RefundFinding::CODES as $code) {
+        // The findings of the paying account; the customer's payment after a refund has a sentence of its own.
+        $ofTheAccount = array_values(array_diff(RefundFinding::CODES, [RefundFinding::PAYMENT_AFTER_REFUND]));
+
+        foreach ($ofTheAccount as $code) {
             $notifier->finding($this->refund(), $this->finding($code));
         }
 
-        $this->assertCount(\count(RefundFinding::CODES), $written);
+        $this->assertCount(\count($ofTheAccount), $written);
 
         foreach ($written as $index => $row) {
-            $this->assertLessThanOrEqual(255, mb_strlen($row['message']), RefundFinding::CODES[$index]);
+            $this->assertLessThanOrEqual(255, mb_strlen($row['message']), $ofTheAccount[$index]);
             $this->assertStringContainsString(' of order ' . str_repeat('N', 23) . '… and', $row['message']);
-            $this->assertStringContainsString('(' . RefundFinding::CODES[$index] . ', ' . str_repeat('C', 64) . ')', $row['message']);
+            $this->assertStringContainsString('(' . $ofTheAccount[$index] . ', ' . str_repeat('C', 64) . ')', $row['message']);
             $this->assertStringEndsWith('Open the order to see what happened.', $row['message']);
         }
 
@@ -138,7 +141,7 @@ class RefundNotifierTest extends TestCase
             amount: LedgerAmount::native('10'), reference: str_repeat('D', 64), createdAt: 1_800_000_000, createdLedger: 2000, createdBy: $name,
         ));
 
-        $message = $written[\count(RefundFinding::CODES)]['message'];
+        $message = $written[\count($ofTheAccount)]['message'];
         $this->assertLessThanOrEqual(255, mb_strlen($message));
         $this->assertStringStartsWith('LedgerDirect: ' . str_repeat('ü', 63) . '… created a refund of order ' . str_repeat('N', 23) . '… to', $message);
         $this->assertStringEndsWith($account . ', destination tag 4294967295. It is not paid yet.', $message);
@@ -260,11 +263,12 @@ class RefundNotifierTest extends TestCase
     }
 
     /**
-     * A payment that would have settled the order and was not counted
-     * because of a refund: whoever may read orders is told, with the order
-     * and the transaction, and the log has it too.
+     * A payment of the customer on the order after its refund is a finding
+     * like the others, told to whoever may read orders and logged. Its
+     * sentence is its own: the transaction did not come from the paying
+     * account, and nothing in it executed or missed the refund.
      */
-    public function testAPaymentThatWasNotCountedIsWrittenForEverybodyWhoMayReadOrders(): void
+    public function testAPaymentAfterARefundIsToldAsTheCustomersPayment(): void
     {
         $written = [];
         $notifications = $this->createStub(EntityRepository::class);
@@ -273,19 +277,19 @@ class RefundNotifierTest extends TestCase
 
             return $this->createStub(EntityWrittenContainerEvent::class);
         });
-        $hash = str_repeat('E', 64);
 
-        (new RefundNotifier($notifications, $this->orderTransactions('10042'), $this->logger))->paymentOnHeldOrder($this->refund(), $hash);
+        (new RefundNotifier($notifications, $this->orderTransactions('10042'), $this->logger))
+            ->finding($this->refund(), $this->finding(RefundFinding::PAYMENT_AFTER_REFUND));
 
         $this->assertCount(1, $written);
         $this->assertSame('warning', $written[0]['status']);
         $this->assertSame(['order:read'], $written[0]['requiredPrivileges']);
         $this->assertSame(
-            'LedgerDirect: a payment arrived for order 10042, which has a refund. The order was not set to paid by itself (' . $hash . '). Open the order to see what arrived.',
+            'LedgerDirect: a payment arrived for order 10042 after a refund of its money was created (payment_after_refund, ' . str_repeat('C', 64) . '). Open the order to see what arrived.',
             $written[0]['message']
         );
         $this->assertSame('warning', $this->logger->records()[0]['level']);
-        $this->assertSame($hash, $this->logger->records()[0]['context']['hash']);
+        $this->assertSame(RefundFinding::PAYMENT_AFTER_REFUND, $this->logger->records()[0]['context']['finding']);
         $this->assertSame(self::ORDER_TRANSACTION, $this->logger->records()[0]['context']['order_transaction']);
     }
 
@@ -298,14 +302,14 @@ class RefundNotifierTest extends TestCase
 
             return $this->createStub(EntityWrittenContainerEvent::class);
         });
-        $notifier = new RefundNotifier($notifications, $this->orderTransactions(str_repeat('<', 64)), $this->logger);
+        $after = $this->finding(RefundFinding::PAYMENT_AFTER_REFUND);
 
-        $notifier->paymentOnHeldOrder($this->refund(), str_repeat('E', 64));
-        (new RefundNotifier($notifications, $this->orderTransactions(null), $this->logger))->paymentOnHeldOrder($this->refund(), str_repeat('E', 64));
+        (new RefundNotifier($notifications, $this->orderTransactions(str_repeat('<', 64)), $this->logger))->finding($this->refund(), $after);
+        (new RefundNotifier($notifications, $this->orderTransactions(null), $this->logger))->finding($this->refund(), $after);
 
         $this->assertLessThanOrEqual(255, mb_strlen($written[0]['message']));
-        $this->assertStringContainsString(' for order ' . str_repeat('&lt;', 5) . '…, which', $written[0]['message'], 'cut to what is stored, and written as text');
-        $this->assertStringStartsWith('LedgerDirect: a payment arrived for an order, which has a refund.', $written[1]['message']);
+        $this->assertStringContainsString(' for order ' . str_repeat('&lt;', 5) . '… after', $written[0]['message'], 'cut to what is stored, and written as text');
+        $this->assertStringStartsWith('LedgerDirect: a payment arrived for an order after a refund of its money was created', $written[1]['message']);
     }
 
     /**

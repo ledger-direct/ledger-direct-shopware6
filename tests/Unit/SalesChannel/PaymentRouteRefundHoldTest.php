@@ -3,6 +3,7 @@
 namespace Hardcastle\LedgerDirect\Tests\Unit\SalesChannel;
 
 use Hardcastle\LedgerDirect\Core\Payment\PaymentIntent;
+use Hardcastle\LedgerDirect\Core\Payment\PaymentStatus;
 use Hardcastle\LedgerDirect\Core\Payment\SettlementPolicy;
 use Hardcastle\LedgerDirect\Core\Refund\Refund;
 use Hardcastle\LedgerDirect\Core\Refund\RefundDestination;
@@ -40,7 +41,8 @@ use Symfony\Component\Routing\RouterInterface;
 
 /**
  * The Store API routes while a refund of the order's money holds the order
- * transaction: nothing is asked of the customer, and no sum is handed out
+ * transaction: nothing is asked of the customer, and every status answer is
+ * the core's `refund` (status schema 2), never `settled` and never a rest
  * that counts money which went back.
  *
  * The transaction, the state handler and the refund facade are the test's;
@@ -85,11 +87,12 @@ class PaymentRouteRefundHoldTest extends TestCase
     /**
      * RF-17: a part was paid, it is being refunded, and the customer sends
      * the rest with the page open. The sum says settled. The answer must
-     * not: the page would show "paid" and the amount, 16 of which went back.
+     * not: it is the core's `refund`, with what arrived and nothing due, and
+     * it sends the page to the notice.
      */
-    #[TestWith([RefundFacade::HOLD_OPEN])]
-    #[TestWith([RefundFacade::HOLD_EXECUTED])]
-    public function testAPaymentThatWouldSettleIsNotReportedAsSettledAndThePageIsSentToTheNotice(string $hold): void
+    #[TestWith([PaymentStatus::HOLD_OPEN])]
+    #[TestWith([PaymentStatus::HOLD_EXECUTED])]
+    public function testAPaymentThatWouldSettleIsAnsweredRefundAndThePageIsSentToTheNotice(string $hold): void
     {
         $partial = $this->xrpQuote()->withFulfillment('FIRST', 16.0, 'CTID');
         $settledBySum = $this->xrpQuote()->withFulfillment('SECOND', 40.0, 'CTID');
@@ -98,50 +101,55 @@ class PaymentRouteRefundHoldTest extends TestCase
         $this->givenOrder($transaction);
         $this->orderTransactionService->shouldReceive('syncOrderTransaction')->once()->andReturn($settledBySum);
         $this->holds($hold);
-        $this->refunds->shouldReceive('paymentOnHeldOrder')->once()->with(Mockery::type(Refund::class), 'SECOND');
 
         $payload = $this->check();
 
         $this->assertSame(
-            ['schema_version', 'state', 'base_asset', 'amount_requested', 'amount_paid', 'shortfall', 'seconds_left', 'redirect'],
+            ['schema_version', 'state', 'base_asset', 'amount_requested', 'amount_paid', 'shortfall', 'seconds_left', 'refund', 'hash', 'redirect'],
             array_keys($payload),
-            'the contract\'s seven fields, all of them, and where to go'
+            'the contract\'s eight fields, all of them, the payment on record, and where to go'
         );
-        $this->assertSame('waiting', $payload['state']);
-        $this->assertNull($payload['amount_paid'], 'no sum while a refund is on the order');
+        $this->assertSame(2, $payload['schema_version']);
+        $this->assertSame('refund', $payload['state']);
+        $this->assertSame($hold, $payload['refund']);
+        $this->assertSame(40.0, $payload['amount_paid'], 'what arrived, undiminished: the core\'s rule');
         $this->assertNull($payload['shortfall']);
+        $this->assertNull($payload['seconds_left']);
         $this->assertSame(40.0, $payload['amount_requested']);
+        $this->assertSame('SECOND', $payload['hash']);
         $this->assertSame('frontend.checkout.ledger-direct.payment?orderId=order-id&deepLinkCode=the-code', $payload['redirect']);
     }
 
     /** A payment that does not settle is not "partial" on the page either: the rest it names counts what goes back. */
-    public function testAPartialPaymentIsNotReportedWithItsSumEither(): void
+    public function testAPartialPaymentIsAnsweredRefundWithoutARest(): void
     {
         $partial = $this->xrpQuote()->withFulfillment('FIRST', 16.0, 'CTID');
         $this->givenOrder($this->transaction('paid_partially', $partial));
         $this->orderTransactionService->shouldReceive('syncOrderTransaction')->once()->andReturn($partial);
-        $this->holds(RefundFacade::HOLD_OPEN);
+        $this->holds(PaymentStatus::HOLD_OPEN);
 
         $payload = $this->check();
 
-        $this->assertSame('waiting', $payload['state']);
-        $this->assertNull($payload['amount_paid']);
-        $this->assertArrayNotHasKey('hash', $payload);
+        $this->assertSame('refund', $payload['state']);
+        $this->assertSame('open', $payload['refund']);
+        $this->assertSame(16.0, $payload['amount_paid']);
+        $this->assertNull($payload['shortfall']);
         $this->assertArrayHasKey('redirect', $payload);
     }
 
-    /** The quote's own clock still tells: past its expiry the state is `expired`, never `settled`. */
-    public function testWithAnExpiredQuoteTheAnswerIsExpired(): void
+    /** The quote's own clock does not tell: past its expiry the state is `refund`, not `expired`, which would say nothing arrived. */
+    public function testWithAnExpiredQuoteTheAnswerIsStillRefund(): void
     {
         $settledBySum = $this->xrpQuote(expiry: time() - 60)->withFulfillment('SECOND', 40.0, 'CTID');
         $this->givenOrder($this->transaction('paid_partially', $settledBySum));
         $this->orderTransactionService->shouldReceive('syncOrderTransaction')->once()->andReturn($settledBySum);
-        $this->holds(RefundFacade::HOLD_EXECUTED);
+        $this->holds(PaymentStatus::HOLD_EXECUTED);
 
         $payload = $this->check();
 
-        $this->assertSame('expired', $payload['state']);
-        $this->assertNull($payload['amount_paid']);
+        $this->assertSame('refund', $payload['state']);
+        $this->assertSame('executed', $payload['refund']);
+        $this->assertSame(40.0, $payload['amount_paid']);
     }
 
     /**
@@ -157,7 +165,7 @@ class PaymentRouteRefundHoldTest extends TestCase
         $partial = $this->xrpQuote()->withFulfillment('FIRST', 16.0, 'CTID');
         $this->givenOrder($this->transaction('paid_partially', $partial));
         $this->orderTransactionService->shouldReceive('syncOrderTransaction')->once()->andReturn($partial);
-        $this->holds(RefundFacade::HOLD_OPEN);
+        $this->holds(PaymentStatus::HOLD_OPEN);
 
         $this->assertSame('https://frontend.example/order/order-id?code=the-code', $this->check()['redirect']);
     }
@@ -165,24 +173,25 @@ class PaymentRouteRefundHoldTest extends TestCase
     /**
      * The refund was booked and the transaction is "refunded": a page that
      * is still open is sent to the order, as for every closed transaction,
-     * and not with "paid" and the sum of an order that was paid back.
+     * and is told `refund`, not "paid" with the sum of an order that was
+     * paid back.
      */
     public function testAClosedTransactionWithARefundIsSentToTheOrderWithoutBeingCalledPaid(): void
     {
         $paid = $this->xrpQuote()->withFulfillment('FIRST', 40.0, 'CTID');
         $this->givenOrder($this->transaction('refunded', $paid));
         $this->orderTransactionService->shouldReceive('syncOrderTransaction')->never();
-        $this->holds(RefundFacade::HOLD_EXECUTED);
+        $this->holds(PaymentStatus::HOLD_EXECUTED);
 
         $payload = $this->check();
 
-        $this->assertSame('waiting', $payload['state']);
-        $this->assertNull($payload['amount_paid']);
-        $this->assertArrayNotHasKey('hash', $payload);
+        $this->assertSame('refund', $payload['state']);
+        $this->assertSame('executed', $payload['refund']);
+        $this->assertSame(40.0, $payload['amount_paid']);
         $this->assertSame('frontend.account.order.single.page?deepLinkCode=the-code', $payload['redirect'], 'the order page, not the notice: nothing waits any more');
     }
 
-    /** A closed transaction without a refund is answered as it always was. */
+    /** A closed transaction without a refund is answered as it always was, in schema 2. */
     public function testAClosedTransactionWithoutARefundIsAnsweredAsAlways(): void
     {
         $paid = $this->xrpQuote()->withFulfillment('FIRST', 40.0, 'CTID');
@@ -192,22 +201,24 @@ class PaymentRouteRefundHoldTest extends TestCase
 
         $payload = $this->check();
 
+        $this->assertSame(2, $payload['schema_version']);
         $this->assertSame('settled', $payload['state']);
+        $this->assertNull($payload['refund']);
         $this->assertSame('FIRST', $payload['hash']);
         $this->assertSame('frontend.account.order.single.page?deepLinkCode=the-code', $payload['redirect']);
     }
 
     /**
      * A tab of a replaced attempt is answered from the current attempt's
-     * record. When a refund holds that one, the old tab is not told "paid"
-     * either before it is sent on.
+     * record. When a refund holds that one, the old tab is told `refund`,
+     * not "paid", before it is sent on.
      */
     public function testAReplacedAttemptsPageIsNotToldPaidOfAnAttemptARefundHolds(): void
     {
         $settledBySum = $this->xrpQuote()->withFulfillment('SECOND', 40.0, 'CTID');
         $this->givenOrder($this->transaction('paid_partially', $settledBySum));
         $this->orderTransactionService->shouldReceive('syncOrderTransaction')->never();
-        $this->holds(RefundFacade::HOLD_OPEN);
+        $this->holds(PaymentStatus::HOLD_OPEN);
 
         $payload = $this->route()->check(
             self::ORDER_ID,
@@ -215,9 +226,8 @@ class PaymentRouteRefundHoldTest extends TestCase
             $this->salesChannelContext()
         )->getObject()->getVars();
 
-        $this->assertSame('waiting', $payload['state']);
-        $this->assertNull($payload['amount_paid']);
-        $this->assertArrayNotHasKey('hash', $payload);
+        $this->assertSame('refund', $payload['state']);
+        $this->assertSame('open', $payload['refund']);
         $this->assertSame('frontend.checkout.ledger-direct.payment?orderId=order-id&deepLinkCode=the-code', $payload['redirect']);
     }
 
@@ -233,7 +243,31 @@ class PaymentRouteRefundHoldTest extends TestCase
 
         $this->assertSame('partial', $payload['state']);
         $this->assertSame(16.0, $payload['amount_paid']);
+        $this->assertNull($payload['refund']);
         $this->assertArrayNotHasKey('redirect', $payload);
+    }
+
+    /**
+     * The refund table cannot be read. Nothing is set to paid on a guess,
+     * and the answer is that of an order without a refund: a customer who
+     * paid in full is told so while the order waits for a look that can
+     * read the table.
+     */
+    public function testWhenTheRefundsCannotBeReadTheAnswerIsThatOfAnOrderWithoutARefund(): void
+    {
+        $partial = $this->xrpQuote()->withFulfillment('FIRST', 16.0, 'CTID');
+        $settledBySum = $this->xrpQuote()->withFulfillment('SECOND', 40.0, 'CTID');
+        $this->givenOrder($this->transaction('paid_partially', $partial, $settledBySum));
+        $this->orderTransactionService->shouldReceive('syncOrderTransaction')->once()->andReturn($settledBySum);
+        $this->refunds->shouldReceive('holding')->andThrow(new \RuntimeException('The refund table cannot be read.'));
+        $this->refunds->shouldReceive('holdOn')->with(self::TX_ID, Mockery::type(PaymentIntent::class))->andReturn(null);
+        $this->stateHandler->shouldReceive('paid')->never();
+
+        $payload = $this->check();
+
+        $this->assertSame('settled', $payload['state']);
+        $this->assertNull($payload['refund']);
+        $this->assertArrayNotHasKey('redirect', $payload, 'the transaction is still open: not set to paid');
     }
 
     /**
@@ -241,9 +275,9 @@ class PaymentRouteRefundHoldTest extends TestCase
      * of its own and whether the refund is still open, so it can show the
      * notice and stop asking.
      */
-    #[TestWith(['quote', RefundFacade::HOLD_OPEN])]
-    #[TestWith(['quote', RefundFacade::HOLD_EXECUTED])]
-    #[TestWith(['refresh', RefundFacade::HOLD_OPEN])]
+    #[TestWith(['quote', PaymentStatus::HOLD_OPEN])]
+    #[TestWith(['quote', PaymentStatus::HOLD_EXECUTED])]
+    #[TestWith(['refresh', PaymentStatus::HOLD_OPEN])]
     public function testQuoteAndRefreshHandOutNoPaymentInstructions(string $route, string $hold): void
     {
         $expired = $this->xrpQuote(expiry: time() - 60);
@@ -353,11 +387,11 @@ class PaymentRouteRefundHoldTest extends TestCase
         $orderTransaction->setStateMachineState($stateEntity);
         $orderTransaction->setAmount(new CalculatedPrice(100.0, 100.0, new CalculatedTaxCollection(), new TaxRuleCollection()));
 
-        // Read three times before the sync writes: by the guard of the attempt, by the lock, by the sync's caller.
+        // Read once before the sync writes, by the guard of the attempt; afterwards as the sync left it.
         $reads = 0;
         $this->orderTransactionService->shouldReceive('readPaymentIntent')->with($orderTransaction)->andReturnUsing(
             static function () use (&$reads, $record, $afterSync): PaymentIntent {
-                return ++$reads <= 2 || $afterSync === null ? $record : $afterSync;
+                return ++$reads <= 1 || $afterSync === null ? $record : $afterSync;
             }
         );
 

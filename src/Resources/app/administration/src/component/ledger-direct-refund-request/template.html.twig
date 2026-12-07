@@ -132,8 +132,18 @@
     {% endblock %}
 
     {% block ledger_direct_refund_request_findings %}
-    <ul v-if="refund.findings.length > 0" class="ledger-direct-refund-request__findings">
-        <li v-for="finding in refund.findings" :key="finding.code + finding.hash" class="ledger-direct-refund-request__warning">
+    <ul v-if="accountFindings.length > 0" class="ledger-direct-refund-request__findings">
+        <li v-for="finding in accountFindings" :key="finding.code + finding.hash" class="ledger-direct-refund-request__warning">
+            {{ findingText(finding) }}
+            <a v-if="explorerUrl(finding.hash)" :href="explorerUrl(finding.hash)" target="_blank" rel="noopener noreferrer"><code>{{ finding.hash }}</code></a>
+            <code v-else>{{ finding.hash }}</code>
+        </li>
+    </ul>
+    {% endblock %}
+
+    {% block ledger_direct_refund_request_payments_after %}
+    <ul v-if="paymentsAfter.length > 0" class="ledger-direct-refund-request__payments-after">
+        <li v-for="finding in paymentsAfter" :key="finding.code + finding.hash">
             {{ findingText(finding) }}
             <a v-if="explorerUrl(finding.hash)" :href="explorerUrl(finding.hash)" target="_blank" rel="noopener noreferrer"><code>{{ finding.hash }}</code></a>
             <code v-else>{{ finding.hash }}</code>

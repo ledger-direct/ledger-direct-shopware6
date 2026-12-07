@@ -13,24 +13,24 @@
   keinen Schlüssel und sendet nichts.
 - Als Vorbereitung für Erstattungen wird eine Erstattung an ihrer Bestellung verbucht, sobald der
   Ledger ihre Zahlung zeigt. Die Bestelltransaktion bekommt eine Kopie im Zusatzfeld
-  `ledger_direct_refunds` (Transaktions-Hash, Betrag, Asset, Zweck und Datum), und eine Erstattung
-  des Bestellwerts setzt die Transaktion auf „Erstattet“ oder „Teilweise erstattet“, wo Shopware
-  diesen Übergang kennt; Shopware verschickt dazu seine eigene Statusmail. Die Rückgabe eines
-  Überschusses oder eines falschen Tokens ändert keinen Status. Die geplante Aufgabe sucht alle fünf
-  Minuten auch nach den Zahlungen offener Erstattungen, noch eine Woche nachdem eine Erstattung
-  bezahlt oder zurückgezogen wurde, und meldet im Admin, was sie findet.
+  `ledger_direct_refunds` (Transaktions-Hash, Betrag, Asset, Zweck und Datum), und eine Erstattung des
+  Bestellwerts setzt die Transaktion auf „Erstattet“ oder „Teilweise erstattet“, wo Shopware diesen
+  Übergang kennt; Shopware verschickt dann seine Statusmail. Die Rückgabe eines Überschusses oder
+  eines falschen Tokens ändert keinen Status. Die geplante Aufgabe sucht alle fünf Minuten auch nach
+  den Zahlungen offener Erstattungen, noch eine Woche nachdem eine Erstattung bezahlt oder
+  zurückgezogen wurde, und meldet im Admin, was ungewöhnlich ist.
 - Solange eine Erstattung des Bestellwerts offen oder ausgezahlt ist, setzt eine spätere Zahlung die
   Bestellung nicht mehr von selbst auf „bezahlt“: Die Summe, mit der sie beglichen wäre, zählt das
-  zurückgegangene Geld noch mit. Wer Bestellungen lesen darf, bekommt eine Benachrichtigung mit der
-  Transaktion, wenn in dieser Zeit eine Zahlung im Asset der Bestellung auf eine Bestellung eingeht,
-  die noch auf Zahlung wartet, und Sie entscheiden. Eine Zahlung in einem anderen Asset und eine auf
-  eine schon als erstattet markierte Bestellung stehen unter „Eingegangene Zahlungen“, ohne
-  Benachrichtigung. Die Bezahlseite zeigt dann statt der Zahlungsaufforderung einen Hinweis
-  („Für diese Bestellung wird eine Erstattung bearbeitet. Bitte nicht erneut zahlen.“). Store-API:
-  Für eine Bestellung, die noch auf Zahlung wartet, antworten `quote` und `refresh` mit 409
-  `LEDGER_DIRECT__REFUND_IN_PROGRESS`, und `check` antwortet mit `redirect` und nur dem Angebot, ohne
-  das Eingegangene; eine Bestellung, die nicht mehr wartet, auch eine als erstattet markierte,
-  antwortet wie bisher mit 410.
+  zurückgegangene Geld noch mit. Eine Zahlung auf die Bestellung, nachdem die Erstattung angelegt
+  wurde, in jedem Asset, wird an der Erstattung vermerkt, solange sie offen ist und noch eine Woche
+  nach ihrer Auszahlung, mit einer Benachrichtigung an alle, die Bestellungen lesen dürfen. Die
+  Bezahlseite zeigt dann statt der Zahlungsaufforderung einen Hinweis („Für diese Bestellung wird eine
+  Erstattung bearbeitet. Bitte nicht erneut zahlen.“), die LedgerDirect-Karte der Bestellung
+  „Erstattung läuft“ oder „Erstattung ausgezahlt“. Store-API: `quote` und `refresh` antworten mit 409
+  `LEDGER_DIRECT__REFUND_IN_PROGRESS`, solange die Bestellung auf Zahlung wartet, sonst wie bisher mit
+  410; `check` antwortet mit Zahlungsstatus-Schema 2, Zustand `refund` (`open` oder `executed`) mit
+  dem Eingegangenen, und einem `redirect`, solange die Bestellung wartet.
+- Benötigt `hardcastle/ledger-direct-core` 0.14.
 - Als Vorbereitung für Erstattungen nennt die Karte „Eingegangene Zahlungen“ der Bestellung je
   Zahlung, was zurückging, was angefragt ist und was noch zurückgehen kann, und listet ihre
   Erstattungen. „Zurückzahlen“ (für Benutzer, die Bestellungen bearbeiten dürfen) fragt nach dem

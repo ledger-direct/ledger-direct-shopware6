@@ -3,19 +3,24 @@
 namespace Hardcastle\LedgerDirect\Service;
 
 use Hardcastle\LedgerDirect\Core\ChainCatalog;
+use Hardcastle\LedgerDirect\Core\Clock\SystemClock;
 use Hardcastle\LedgerDirect\Core\Payment\PaymentIntent;
+use Hardcastle\LedgerDirect\Core\Port\RefundRepositoryInterface;
 use Hardcastle\LedgerDirect\Core\Refund\PaymentOverview;
 use Hardcastle\LedgerDirect\Core\Refund\ReconcileResult;
 use Hardcastle\LedgerDirect\Core\Refund\Refund;
 use Hardcastle\LedgerDirect\Core\Refund\RefundCancellation;
+use Hardcastle\LedgerDirect\Core\Refund\RefundChange;
 use Hardcastle\LedgerDirect\Core\Refund\RefundPreview;
 use Hardcastle\LedgerDirect\Core\Refund\RefundRefusedException;
 use Hardcastle\LedgerDirect\Core\Refund\RefundRequest;
 use Hardcastle\LedgerDirect\Core\Xrpl\RefundReconciler;
 use Hardcastle\LedgerDirect\Core\Xrpl\RefundService;
 use Hardcastle\LedgerDirect\Core\Xrpl\SyncThrottle;
+use Psr\Clock\ClockInterface;
 use Psr\Log\LoggerInterface;
 use Shopware\Core\Checkout\Order\Aggregate\OrderTransaction\OrderTransactionEntity;
+use Shopware\Core\Framework\Context;
 use Throwable;
 
 /**
@@ -27,7 +32,7 @@ use Throwable;
  * here sends money.** A refund is a payment request the merchant signs in
  * their own wallet; the core finds the payment on the ledger afterwards.
  *
- * Six things are this class's own:
+ * Seven things are this class's own:
  *
  * - **What the shop knows goes into a request from the shop, never from the
  *   caller:** the payment record, the order transaction the refund is filed
@@ -42,9 +47,16 @@ use Throwable;
  *   scheduled pass for whatever a request left unbooked.
  * - **A destination somebody entered is made known** when the refund is
  *   created, to everybody who may change orders.
- * - **Whether a refund holds an order transaction** (holding()): while a
- *   refund of the order's money is open or executed, no payment sets the
- *   transaction to paid by itself and the payment page asks for nothing.
+ * - **Whether a refund holds an order transaction** is the core's rule
+ *   (holding(), holdOn()), asked with the transaction as the reference the
+ *   refunds are filed under. While one holds, no payment sets the
+ *   transaction to paid by itself, the payment page asks for nothing, and
+ *   every status answer is the core's `refund`.
+ * - **The receiving account is read before the core looks at it:** before a
+ *   refund is created, and in the scheduled pass before the core looks for
+ *   payments that arrived on an order after its refund. The core reads the
+ *   shop's tables only, so a payment the sync has not stored yet would be
+ *   missed, or counted on the wrong side of the refund.
  */
 class RefundFacade
 {
@@ -55,12 +67,12 @@ class RefundFacade
      */
     private const INTERACTIVE_MAX_PAGES = 5;
 
-    /** A refund of the order's money awaits execution. */
-    public const HOLD_OPEN = 'open';
+    private readonly ClockInterface $clock;
 
-    /** A refund of the order's money is executed, and none awaits execution. */
-    public const HOLD_EXECUTED = 'executed';
-
+    /**
+     * @param RefundRepositoryInterface $xrplRefundTable the table $xrplRefunds is on; read for the
+     *     refunds the scheduled pass follows up, which the refund service does not list
+     */
     public function __construct(
         private readonly RefundService $xrplRefunds,
         private readonly RefundReconciler $xrplReconciler,
@@ -71,7 +83,12 @@ class RefundFacade
         private readonly RefundNotifier $notifier,
         private readonly RefundBooking $booking,
         private readonly LoggerInterface $logger,
+        private readonly OrderTransactionService $orderTransactions,
+        private readonly RefundRepositoryInterface $xrplRefundTable,
+        private readonly RefundRepositoryInterface $xahauRefundTable,
+        ?ClockInterface $clock = null,
     ) {
+        $this->clock = $clock ?? new SystemClock();
     }
 
     /** Whether payments on this chain can be refunded: the XRP Ledger and Xahau, not Stellar. */
@@ -147,11 +164,24 @@ class RefundFacade
      * Creates the refund. One that goes to a destination a user entered is
      * made known to everybody who may change orders.
      *
+     * The receiving account of the payment it refunds is synced first, not
+     * held back by the throttle of the payment page: the core counts what
+     * the shop's table holds, and a payment that is on the ledger before
+     * the refund must be stored before it, or the core would take it for a
+     * payment after the refund. A sync that fails is logged and the refund
+     * is created all the same; the next sync stores what is missing, in
+     * the ledger it arrived in.
+     *
      * @throws RefundRefusedException with the core's reasons
      */
     public function create(RefundRequest $request): Refund
     {
-        $refund = $this->refundsFor($request->intent->chain)->create($request);
+        $intent = $request->intent;
+        $refunds = $this->refundsFor($intent->chain);
+
+        $this->orderTransactions->syncLedger($intent->chain, $intent->destinationAccount, $intent->network, throttled: false);
+
+        $refund = $refunds->create($request);
 
         $this->notifier->destinationEntered($refund);
 
@@ -159,10 +189,12 @@ class RefundFacade
     }
 
     /**
-     * The refund of the order's money that holds this order transaction:
-     * one that awaits execution if there is one, else the newest executed
-     * one, else null. A cancelled refund holds nothing, and neither does the
-     * return of a surplus or of a wrong token.
+     * The refund of the order's money that holds this order transaction, by
+     * the core's rule (RefundService::holding()): on the payment record's
+     * network, one that awaits execution if there is one, else the newest
+     * executed one, else null. A cancelled refund holds nothing, and neither
+     * does the return of a surplus or of a wrong token. Null on a chain
+     * without refunds, without asking a table.
      *
      * While one holds, the sum of what arrived still contains what went back
      * or is about to: the core does not subtract refunds. So a payment must
@@ -171,7 +203,8 @@ class RefundFacade
      *
      * Throws what the refund table throws. What an unreadable table means is
      * the caller's to say, and it is not the same everywhere: nothing is set
-     * to paid on a guess, and no customer is kept from paying on one.
+     * to paid on a guess (PaymentStateService), and no customer is kept from
+     * paying on one (holdOn()).
      */
     public function holding(string $orderTransactionId, PaymentIntent $intent): ?Refund
     {
@@ -179,59 +212,35 @@ class RefundFacade
             return null;
         }
 
-        $executed = null;
-
-        foreach ($this->refundsFor($intent->chain)->findByPlatformReference($orderTransactionId) as $refund) {
-            if ($refund->purpose !== Refund::PURPOSE_ORDER_REFUND || $refund->isCancelled()) {
-                continue;
-            }
-
-            if ($refund->isAwaitingExecution()) {
-                return $refund;
-            }
-
-            // Oldest first, so the last one seen is the newest.
-            $executed = $refund;
-        }
-
-        return $executed;
+        return $this->refundsFor($intent->chain)->holding($intent, $orderTransactionId);
     }
 
     /**
-     * holding() for the payment page and the routes behind it: HOLD_OPEN,
-     * HOLD_EXECUTED or null. A refund table that cannot be read holds
-     * nothing here and is logged: the page then asks for the payment as it
-     * always did, and what arrives is still not set to paid on a guess
-     * (PaymentStateService).
+     * The hold as every status answer passes it to the core
+     * (RefundService::holdOn()): PaymentStatus::HOLD_OPEN, HOLD_EXECUTED or
+     * null. For the payment page, the routes behind it and the
+     * administration's payment card.
+     *
+     * A refund table that cannot be read holds nothing here and is logged:
+     * page and status are then those of an order without a refund, and what
+     * arrives is still not set to paid on a guess (PaymentStateService).
      */
     public function holdOn(string $orderTransactionId, PaymentIntent $intent): ?string
     {
+        if (!self::hasRefunds($intent->chain)) {
+            return null;
+        }
+
         try {
-            $refund = $this->holding($orderTransactionId, $intent);
+            return $this->refundsFor($intent->chain)->holdOn($intent, $orderTransactionId);
         } catch (Throwable $error) {
-            $this->logger->error('LedgerDirect: the refunds of an order transaction could not be read for its payment page', [
+            $this->logger->error('LedgerDirect: the refunds of an order transaction could not be read for its payment status', [
                 'order_transaction' => $orderTransactionId,
                 'exception' => $error->getMessage(),
             ]);
 
             return null;
         }
-
-        return match (true) {
-            $refund === null => null,
-            $refund->isAwaitingExecution() => self::HOLD_OPEN,
-            default => self::HOLD_EXECUTED,
-        };
-    }
-
-    /**
-     * A payment arrived on an order transaction this refund holds, whether
-     * it would have settled the order or not. Told once per payment: the
-     * caller knows that the payment is new.
-     */
-    public function paymentOnHeldOrder(Refund $holding, string $hash): void
-    {
-        $this->notifier->paymentOnHeldOrder($holding, $hash);
     }
 
     /** The refund with this id, on whichever chain it is. */
@@ -432,15 +441,117 @@ class RefundFacade
     }
 
     /**
+     * The order transactions with a refund of the order's money that is
+     * followed up (open, or closed within the core's grace period), each
+     * with its payment record: what the scheduled pass syncs the receiving
+     * accounts of and then hands to lookForPaymentsAfter().
+     *
+     * Both chains and both networks, as lookAfterWatched(). Which refund
+     * carries a payment, and whether it is still followed up, the core
+     * decides again when it looks; this only names the orders to ask about.
+     * A cancelled refund is not followed up for payments, nor is a return.
+     *
+     * A table that cannot be read, an order transaction that is gone and a
+     * payment record that cannot be read are logged and left out; none
+     * keeps the others back.
+     *
+     * @return array<string, PaymentIntent> by order transaction id
+     */
+    public function followedUpOrders(Context $context): array
+    {
+        $closedSince = $this->clock->now()->getTimestamp() - RefundReconciler::GRACE_SECONDS;
+        $references = [];
+
+        foreach ([ChainCatalog::XRPL => $this->xrplRefundTable, ChainCatalog::XAHAU => $this->xahauRefundTable] as $chain => $table) {
+            foreach (ChainCatalog::chain($chain)->networks as $network) {
+                try {
+                    foreach ($table->watchedAccounts($network, $closedSince) as $account) {
+                        foreach ($table->findWatched($network, $account, $closedSince) as $refund) {
+                            if ($refund->purpose === Refund::PURPOSE_ORDER_REFUND && !$refund->isCancelled()) {
+                                $references[$refund->platformReference] = $chain;
+                            }
+                        }
+                    }
+                } catch (Throwable $error) {
+                    $this->logger->error('LedgerDirect: the refunds of a network could not be read to look for payments after them', [
+                        'chain' => $chain,
+                        'network' => $network,
+                        'exception' => $error->getMessage(),
+                    ]);
+                }
+            }
+        }
+
+        $intents = [];
+
+        foreach ($references as $orderTransactionId => $chain) {
+            $orderTransactionId = (string) $orderTransactionId;
+
+            try {
+                $orderTransaction = $this->orderTransactions->getOrderTransactionById($orderTransactionId, $context);
+                $intent = $orderTransaction === null ? null : $this->orderTransactions->readPaymentIntent($orderTransaction);
+            } catch (Throwable $error) {
+                $intent = null;
+                $this->logger->warning('LedgerDirect: the payment record of an order with a refund could not be read', [
+                    'order_transaction' => $orderTransactionId,
+                    'exception' => $error->getMessage(),
+                ]);
+            }
+
+            // A record on another chain than its refund's table is not this table's to ask about.
+            if ($intent !== null && $intent->chain === $chain) {
+                $intents[$orderTransactionId] = $intent;
+            }
+        }
+
+        return $intents;
+    }
+
+    /**
+     * Asks the core for payments that arrived on these orders after a
+     * refund of their money (RefundService::lookForPaymentsAfter()) and
+     * tells every finding it records, as every other finding is told. The
+     * core reads the shop's tables only: the caller has synced the receiving
+     * accounts first.
+     *
+     * One order that fails is logged and does not keep the others back.
+     *
+     * @param array<string, PaymentIntent> $orders by order transaction id, as followedUpOrders() gives them
+     * @return int the findings told
+     */
+    public function lookForPaymentsAfter(array $orders): int
+    {
+        $told = 0;
+
+        foreach ($orders as $orderTransactionId => $intent) {
+            try {
+                $changes = $this->refundsFor($intent->chain)->lookForPaymentsAfter($intent, (string) $orderTransactionId);
+            } catch (Throwable $error) {
+                $this->logger->error('LedgerDirect: could not look for payments after the refund of an order', [
+                    'order_transaction' => (string) $orderTransactionId,
+                    'exception' => $error->getMessage(),
+                ]);
+
+                continue;
+            }
+
+            foreach ($changes as $change) {
+                $this->tell($change);
+                ++$told;
+            }
+        }
+
+        return $told;
+    }
+
+    /**
      * Findings to the administration and the log, executions and an
      * unfinished look to the log. Books nothing.
      */
     private function report(ReconcileResult $result): void
     {
         foreach ($result->findings as $change) {
-            if ($change->finding !== null) {
-                $this->notifier->finding($change->after, $change->finding);
-            }
+            $this->tell($change);
         }
 
         foreach ($result->executed as $refund) {
@@ -460,6 +571,14 @@ class RefundFacade
                 'network' => $result->network,
                 'reason' => $result->error,
             ]);
+        }
+    }
+
+    /** A finding to the administration and the log; a change without one tells nothing. */
+    private function tell(RefundChange $change): void
+    {
+        if ($change->finding !== null) {
+            $this->notifier->finding($change->after, $change->finding);
         }
     }
 

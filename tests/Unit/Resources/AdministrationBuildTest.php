@@ -161,12 +161,13 @@ class AdministrationBuildTest extends TestCase
         $script = self::script($file);
 
         foreach (['en-GB', 'de-DE'] as $locale) {
-            $refund = json_decode(
+            $snippets = json_decode(
                 (string) file_get_contents(__DIR__ . '/../../../src/Resources/app/administration/src/snippet/' . $locale . '.json'),
                 true,
                 512,
                 JSON_THROW_ON_ERROR
-            )['ledger-direct']['refund'];
+            )['ledger-direct'];
+            $refund = $snippets['refund'];
 
             $texts = [
                 $refund['payBack'],
@@ -179,6 +180,9 @@ class AdministrationBuildTest extends TestCase
                 $refund['status']['awaiting_execution'],
                 $refund['notice']['transaction_already_assigned'],
                 $refund['finding']['duplicate'],
+                $refund['finding']['payment_after_refund'],
+                $snippets['paymentCard']['state']['refund']['open'],
+                $snippets['paymentCard']['state']['refund']['executed'],
             ];
 
             foreach ($texts as $text) {

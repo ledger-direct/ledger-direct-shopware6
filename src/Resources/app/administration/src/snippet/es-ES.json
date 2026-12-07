@@ -7,7 +7,11 @@
                 "expired": "Cotización caducada, nada recibido",
                 "partial": "Pagado parcialmente",
                 "wrong_asset": "Pago en el activo equivocado",
-                "settled": "Pagado"
+                "settled": "Pagado",
+                "refund": {
+                    "open": "Reembolso en curso",
+                    "executed": "Reembolso pagado"
+                }
             },
             "asset": "Activo",
             "amountRequested": "Importe solicitado",
@@ -92,6 +96,7 @@
                 "paid_before": "Ya se había pagado a este destino antes de que existiera el reembolso:",
                 "unreadable": "No se pudo leer una transacción de la cuenta pagadora a este destino:",
                 "failed_attempt": "El ledger rechazó un pago para este reembolso ({result}):",
+                "payment_after_refund": "El cliente pagó este pedido después del reembolso, desde {account}:",
                 "unknown": "Una transacción afecta a este reembolso ({code}):"
             },
             "cancel": {

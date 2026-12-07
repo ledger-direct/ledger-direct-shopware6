@@ -3,10 +3,17 @@
 namespace Hardcastle\LedgerDirect\Tests\Integration\Service;
 
 use Doctrine\DBAL\Connection;
+use GuzzleHttp\Psr7\HttpFactory;
 use Hardcastle\LedgerDirect\Core\Payment\PaymentIntent;
+use Hardcastle\LedgerDirect\Core\Payment\PaymentIntentService;
+use Hardcastle\LedgerDirect\Core\Refund\RefundFinding;
+use Hardcastle\LedgerDirect\Core\Stellar\PaymentIntentService as StellarPaymentIntentService;
+use Hardcastle\LedgerDirect\Core\Stellar\SyncService as StellarSyncService;
 use Hardcastle\LedgerDirect\Core\Refund\Refund;
 use Hardcastle\LedgerDirect\Core\Testing\InMemoryXrplTransactionRepository;
+use Hardcastle\LedgerDirect\Core\Xrpl\SyncService;
 use Hardcastle\LedgerDirect\Core\Xrpl\SyncThrottle;
+use Hardcastle\LedgerDirect\Core\Xrpl\XrplClient;
 use Hardcastle\LedgerDirect\Core\Xrpl\XrplTransaction;
 use Hardcastle\LedgerDirect\Installer\PaymentMethodInstaller;
 use Hardcastle\LedgerDirect\Port\DbalRefundRepository;
@@ -214,20 +221,23 @@ class RefundBookingTest extends TestCase
 
     /**
      * RF-17 with the shop's own services: 16 of 40 XRP were paid and are
-     * being refunded when the other 24 arrive. The sum is 40. The order is
-     * not set to paid, and whoever may read orders is told that a payment
-     * arrived. Once the refund is withdrawn, the same payment settles it.
+     * being refunded when the other 24 arrive, in a later ledger. The sum is
+     * 40. The order is not set to paid, and matching tells nobody: the
+     * payment is the core's finding on the refund, and whoever may read
+     * orders is told once, by the look for payments after a refund. Once
+     * the refund is withdrawn, the same payment settles the order.
      */
     public function testAPaymentOnAnOrderWithAnOpenRefundDoesNotSetItToPaidUntilTheRefundIsWithdrawn(): void
     {
         [, $orderTransactionId, $orderNumber] = $this->givenOrder('paid_partially');
         $first = $this->paid('16000000');
         $refund = $this->refund($orderTransactionId, $first, ['amount' => null, 'everything' => true]);
-        $topUp = $this->paid('24000000', 'top-up');
+        $topUp = $this->paid('24000000', 'top-up', $refund->createdLedger + 1);
         $paymentState = $this->getContainer()->get(PaymentStateService::class);
         $service = $this->getContainer()->get(OrderTransactionService::class);
         $context = Context::createCLIContext();
         $connection = $this->getContainer()->get(Connection::class);
+        $told = static fn (): array => $connection->fetchAllAssociative('SELECT * FROM `notification` WHERE `message` LIKE :hash', ['hash' => '%' . $topUp . '%']);
 
         foreach ([1, 2] as $_) {
             $orderTransaction = $service->getOrderTransactionById($orderTransactionId, $context);
@@ -236,17 +246,53 @@ class RefundBookingTest extends TestCase
         }
 
         $this->assertSame('paid_partially', $this->stateOf($orderTransactionId));
-        $told = $connection->fetchAllAssociative('SELECT * FROM `notification` WHERE `message` LIKE :hash', ['hash' => '%' . $topUp . '%']);
-        $this->assertCount(1, $told, 'told by the look that first saw the payment, not by the second');
-        $this->assertStringContainsString('order ' . $orderNumber, $told[0]['message']);
-        $this->assertSame(['order:read'], json_decode((string) $told[0]['required_privileges'], true));
+        $this->assertSame([], $told(), 'matching reports nothing of its own');
 
-        $this->assertTrue($this->facade()->cancel($refund)->refund?->isCancelled());
+        $facade = $this->facade();
+        $followedUp = $facade->followedUpOrders($context);
+        $this->assertArrayHasKey($orderTransactionId, $followedUp);
+        $ours = [$orderTransactionId => $followedUp[$orderTransactionId]];
+
+        $this->assertSame(1, $facade->lookForPaymentsAfter($ours));
+        $this->assertSame(0, $facade->lookForPaymentsAfter($ours), 'recorded once on the refund, told once');
+
+        $this->assertCount(1, $told());
+        $this->assertSame(
+            'LedgerDirect: a payment arrived for order ' . $orderNumber . ' after a refund of its money was created (' . RefundFinding::PAYMENT_AFTER_REFUND . ', ' . $topUp . '). Open the order to see what arrived.',
+            $told()[0]['message']
+        );
+        $this->assertSame(['order:read'], json_decode((string) $told()[0]['required_privileges'], true));
+        $this->assertSame([RefundFinding::PAYMENT_AFTER_REFUND], array_map(
+            static fn (RefundFinding $finding): string => $finding->code,
+            $this->getContainer()->get(DbalRefundRepository::class)->find($refund->id)?->findings ?? []
+        ));
+
+        $this->assertTrue($facade->cancel($refund)->refund?->isCancelled());
         $orderTransaction = $service->getOrderTransactionById($orderTransactionId, $context);
         $this->assertInstanceOf(OrderTransactionEntity::class, $orderTransaction);
         $paymentState->matchAndApply($orderTransaction, $context);
 
         $this->assertSame('paid', $this->stateOf($orderTransactionId));
+    }
+
+    /**
+     * The payment the refund goes back from is on the ledger and not yet in
+     * the shop's table. Creating the refund reads the receiving account
+     * first, on the test's node, and the refund is created from the payment
+     * that read stored.
+     */
+    public function testCreatingARefundSyncsTheReceivingAccountFirst(): void
+    {
+        [, $orderTransactionId] = $this->givenOrder('paid');
+        $onTheLedgerOnly = self::hash('unsynced-' . $this->tag);
+        $this->node->payment($onTheLedgerOnly, self::CUSTOMER, self::MERCHANT, '40000000', 4000, destinationTag: $this->tag);
+        $this->node->received(self::MERCHANT, $onTheLedgerOnly);
+
+        $refund = $this->refund($orderTransactionId, $onTheLedgerOnly, ['amount' => '10']);
+
+        $this->assertSame($onTheLedgerOnly, $refund->sourceHash);
+        $this->assertSame(['account_tx', self::MERCHANT], [$this->node->calls[0]['method'], $this->node->calls[0]['subject']], 'the receiving account is read before the core asks anything');
+        $this->assertSame([$onTheLedgerOnly], $this->getContainer()->get(DbalXrplTransactionRepository::class)->findExistingHashes([$onTheLedgerOnly]), 'and the payment stored');
     }
 
     /**
@@ -285,8 +331,9 @@ class RefundBookingTest extends TestCase
     /**
      * The same for a front end of its own, over the Store API as the shop
      * serves it: no payment instructions, 409 with a code of its own and
-     * whether the refund is still open, and a status that sends it away
-     * without a sum.
+     * whether the refund is still open, and a status in schema 2 that says
+     * `refund`, with what arrived and nothing due, and sends it to the
+     * notice.
      */
     public function testTheStoreApiRefusesAQuoteAndSendsAPollAwayWhileARefundHoldsTheOrder(): void
     {
@@ -307,8 +354,13 @@ class RefundBookingTest extends TestCase
         $status = json_decode((string) $browser->getResponse()->getContent(), true);
 
         $this->assertSame(200, $browser->getResponse()->getStatusCode(), (string) $browser->getResponse()->getContent());
-        $this->assertSame('waiting', $status['state']);
-        $this->assertNull($status['amount_paid']);
+        $this->assertSame(2, $status['schema_version']);
+        $this->assertSame('refund', $status['state']);
+        $this->assertSame('open', $status['refund']);
+        $this->assertEquals(16, $status['amount_paid'], 'what arrived');
+        $this->assertNull($status['shortfall']);
+        $this->assertNull($status['seconds_left']);
+        $this->assertSame($first, $status['hash']);
         $this->assertStringContainsString('/ledger-direct/payment/' . $orderId, $status['redirect']);
     }
 
@@ -334,9 +386,35 @@ class RefundBookingTest extends TestCase
             $logger,
             null,
             null,
-            $container->get(OrderTransactionService::class),
+            $this->orderTransactions(),
             $container->get(StateMachineRegistry::class),
             $container->get(OrderTransactionStateHandler::class),
+        );
+    }
+
+    /**
+     * The shop's order transaction service, as the container builds it, with
+     * the payment syncs of the XRP Ledger and Xahau on the test's node.
+     */
+    private function orderTransactions(): OrderTransactionService
+    {
+        $container = $this->getContainer();
+        $http = new HttpFactory();
+        $logger = new NullLogger();
+
+        return new OrderTransactionService(
+            $container->get('order.repository'),
+            $container->get('order_transaction.repository'),
+            $container->get('currency.repository'),
+            $container->get(PaymentIntentService::class),
+            new SyncService(new XrplClient($this->node, $http, $http), $container->get(DbalXrplTransactionRepository::class), $logger),
+            $container->get(StellarPaymentIntentService::class),
+            $container->get(StellarSyncService::class),
+            $container->get(SyncThrottle::class),
+            $logger,
+            $container->get('ledger_direct.xahau.intents'),
+            new SyncService(new XrplClient($this->node, $http, $http, 'XAHAU'), new InMemoryXrplTransactionRepository(), $logger, null, 'XAHAU'),
+            $container->get('ledger_direct.xahau.sync_throttle'),
         );
     }
 
@@ -384,10 +462,10 @@ class RefundBookingTest extends TestCase
      *
      * @return string its hash
      */
-    private function paid(string $drops, string $name = 'paid'): string
+    private function paid(string $drops, string $name = 'paid', ?int $ledger = null): string
     {
         $hash = self::hash($name . '-' . $this->tag);
-        $ledger = $name === 'paid' ? 4000 : 4001;
+        $ledger ??= $name === 'paid' ? 4000 : 4001;
         $this->node->payment($hash, self::CUSTOMER, self::MERCHANT, $drops, $ledger, destinationTag: $this->tag);
 
         $this->getContainer()->get(DbalXrplTransactionRepository::class)->saveTransactions([new XrplTransaction(

@@ -5,9 +5,11 @@ const { Component } = Shopware;
 
 /**
  * The LedgerDirect card on the order detail's Details tab: the payment's
- * state in the core's five words, what was quoted, what arrived, what is
+ * state in the core's six words, what was quoted, what arrived, what is
  * still due, the transaction with its explorer link. Read-only, and no
- * arithmetic here - every value comes formatted from the server.
+ * arithmetic here - every value comes formatted from the server. While a
+ * refund holds the order the state is `refund`, open or paid out, and the
+ * server sends nothing as still due.
  */
 Component.register('ledger-direct-payment-card', {
     template,
@@ -46,7 +48,12 @@ Component.register('ledger-direct-payment-card', {
                 return '';
             }
 
-            return this.$tc(`ledger-direct.paymentCard.state.${this.status.state}`);
+            // `refund` has a word for each of its two kinds: still open, or paid out.
+            const key = this.status.state === 'refund'
+                ? `ledger-direct.paymentCard.state.refund.${this.status.refund}`
+                : `ledger-direct.paymentCard.state.${this.status.state}`;
+
+            return this.$tc(key);
         },
 
         stateVariant() {
@@ -60,6 +67,7 @@ Component.register('ledger-direct-payment-card', {
                 wrong_asset: 'danger',
                 expired: 'neutral',
                 waiting: 'info',
+                refund: 'warning',
             }[this.status.state] || 'neutral';
         },
 

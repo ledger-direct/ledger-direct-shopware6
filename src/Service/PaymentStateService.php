@@ -5,7 +5,6 @@ namespace Hardcastle\LedgerDirect\Service;
 use Hardcastle\LedgerDirect\Core\Payment\PaymentIntent;
 use Hardcastle\LedgerDirect\Core\Payment\SettlementPolicy;
 use Psr\Log\LoggerInterface;
-use Psr\Log\LogLevel;
 use Shopware\Core\Checkout\Order\Aggregate\OrderTransaction\OrderTransactionEntity;
 use Shopware\Core\Checkout\Order\Aggregate\OrderTransaction\OrderTransactionStateHandler;
 use Shopware\Core\Checkout\Order\Aggregate\OrderTransaction\OrderTransactionStates;
@@ -33,18 +32,15 @@ use Throwable;
  * and no paid_partially → paid_partially transition, and either throws.
  *
  * **No payment sets a transaction to paid while a refund of the order's
- * money is open or executed** (RefundFacade::holding()). The sum a payment
- * settles with still contains what went back: 60 of 100 paid, 60 refunded,
- * 40 arriving would add up to 100. The transaction is not set to paid, and
- * the merchant decides. If the refund table cannot be read, nothing is set
- * to paid either: not on a guess.
+ * money is open or executed** (RefundFacade::holding(), the core's rule).
+ * The sum a payment settles with still contains what went back: 60 of 100
+ * paid, 60 refunded, 40 arriving would add up to 100. The transaction is not
+ * set to paid, and the merchant decides. If the refund table cannot be read,
+ * nothing is set to paid either: not on a guess.
  *
- * **A payment that arrives on a transaction a refund holds is told to the
- * administration,** whether it would have settled the order or still falls
- * short of it: the merchant is paying money back while money comes in. Told
- * is what a look finds new, with the newest transaction on the record: two
- * payments that one look finds are one notification, and the list of
- * received payments has both.
+ * A payment that arrives on an order after its refund is not told from
+ * here: it is the core's finding on that refund, which the scheduled task
+ * looks for and tells (RefundFacade::lookForPaymentsAfter()).
  */
 final class PaymentStateService
 {
@@ -114,13 +110,10 @@ final class PaymentStateService
             return $orderTransaction;
         }
 
-        $known = $this->knownHash($orderTransaction);
-
         return $this->applyAndReload(
             $orderTransaction,
             $this->orderTransactionService->syncOrderTransaction($orderTransaction, $context, $throttled),
-            $context,
-            $known
+            $context
         );
     }
 
@@ -135,38 +128,20 @@ final class PaymentStateService
             return $orderTransaction;
         }
 
-        $known = $this->knownHash($orderTransaction);
-
         return $this->applyAndReload(
             $orderTransaction,
             $this->orderTransactionService->matchOrderTransaction($orderTransaction, $context),
-            $context,
-            $known
+            $context
         );
     }
 
-    /**
-     * The hash on the payment record before the table is matched: the
-     * newest transaction that was known to pay towards the order. Matching
-     * writes the new record onto the very entity it is given, so afterwards
-     * this cannot be read from it any more.
-     */
-    private function knownHash(OrderTransactionEntity $orderTransaction): ?string
-    {
-        return $this->orderTransactionService->readPaymentIntent($orderTransaction)?->hash;
-    }
-
-    /**
-     * @param string|null $knownHash the record's hash before the match; a
-     *     record that comes back with another one names a payment that is new
-     */
-    private function applyAndReload(OrderTransactionEntity $orderTransaction, ?PaymentIntent $fulfilledIntent, Context $context, ?string $knownHash): OrderTransactionEntity
+    private function applyAndReload(OrderTransactionEntity $orderTransaction, ?PaymentIntent $fulfilledIntent, Context $context): OrderTransactionEntity
     {
         if ($fulfilledIntent === null) {
             return $orderTransaction;
         }
 
-        if ($this->applyState($orderTransaction, $fulfilledIntent, $context, arrivedNow: $fulfilledIntent->hash !== $knownHash) === null) {
+        if ($this->applyState($orderTransaction, $fulfilledIntent, $context) === null) {
             return $orderTransaction;
         }
 
@@ -188,14 +163,9 @@ final class PaymentStateService
      * hand keeps its state. Idempotent, see the class comment. Never to
      * paid while a refund of the order's money holds the transaction.
      *
-     * @param bool $arrivedNow the intent names a payment that was not on the
-     *     record before this call; a payment that is not counted because of
-     *     a refund is told to the administration then, once, and not again
-     *     by every later look at the same record
-     *
      * @return string|null the state set, or null when nothing changed
      */
-    public function applyState(OrderTransactionEntity $orderTransaction, PaymentIntent $intent, Context $context, bool $arrivedNow = false): ?string
+    public function applyState(OrderTransactionEntity $orderTransaction, PaymentIntent $intent, Context $context): ?string
     {
         if ($intent->hash === null) {
             return null;
@@ -219,16 +189,13 @@ final class PaymentStateService
             ? OrderTransactionStates::STATE_PAID
             : OrderTransactionStates::STATE_PARTIALLY_PAID;
 
-        // $current is an open state here, so paid is never the state that is already there.
-        $wouldSetPaid = $target === OrderTransactionStates::STATE_PAID;
-
         /*
-         * The refunds are asked where paid would be set, and once for every
-         * payment that is new: a customer waiting on the payment page costs
-         * no query. Only "paid" is kept back; a payment that falls short is
-         * applied as always, and told when a refund holds the transaction.
+         * The refunds are asked only where paid would be set; $current is an
+         * open state here, so paid is never the state that is already there.
+         * Only "paid" is kept back: a payment that falls short is applied as
+         * always.
          */
-        if (($wouldSetPaid || $arrivedNow) && $this->heldByARefund($orderTransaction, $intent, $arrivedNow, $wouldSetPaid) && $wouldSetPaid) {
+        if ($target === OrderTransactionStates::STATE_PAID && $this->heldByARefund($orderTransaction, $intent)) {
             return null;
         }
 
@@ -256,27 +223,20 @@ final class PaymentStateService
     }
 
     /**
-     * Whether a refund of the order's money holds the transaction; see the
-     * class comment. A payment that is new is told to the administration
-     * here. A refund table that cannot be read counts as "holds".
-     *
-     * @param bool $wouldSetPaid the payment would set the transaction to paid if nothing held it
+     * Whether a refund of the order's money holds the transaction, which
+     * would be set to paid if nothing held it; see the class comment. A
+     * refund table that cannot be read counts as "holds".
      */
-    private function heldByARefund(OrderTransactionEntity $orderTransaction, PaymentIntent $intent, bool $arrivedNow, bool $wouldSetPaid): bool
+    private function heldByARefund(OrderTransactionEntity $orderTransaction, PaymentIntent $intent): bool
     {
         try {
             $refund = $this->refunds->holding($orderTransaction->getId(), $intent);
         } catch (Throwable $error) {
-            $this->logger->error(
-                $wouldSetPaid
-                    ? 'LedgerDirect: the refunds of an order transaction could not be read, it is not set to paid'
-                    : 'LedgerDirect: the refunds of an order transaction could not be read, a payment on it may go untold',
-                [
-                    'order_transaction_id' => $orderTransaction->getId(),
-                    'hash' => $intent->hash,
-                    'exception' => $error->getMessage(),
-                ]
-            );
+            $this->logger->error('LedgerDirect: the refunds of an order transaction could not be read, it is not set to paid', [
+                'order_transaction_id' => $orderTransaction->getId(),
+                'hash' => $intent->hash,
+                'exception' => $error->getMessage(),
+            ]);
 
             return true;
         }
@@ -285,17 +245,12 @@ final class PaymentStateService
             return false;
         }
 
-        // Every look at a settled record ends here for as long as the refund holds; only the first is news.
-        $this->logger->log($arrivedNow ? LogLevel::INFO : LogLevel::DEBUG, 'LedgerDirect: payment on an order transaction that a refund holds', [
+        // Every look at a settled record ends here for as long as the refund holds: not news, and not a report.
+        $this->logger->debug('LedgerDirect: order transaction not set to paid, a refund holds it', [
             'order_transaction_id' => $orderTransaction->getId(),
             'refund' => $refund->id,
             'hash' => $intent->hash,
-            'kept_from_paid' => $wouldSetPaid,
         ]);
-
-        if ($arrivedNow && $intent->hash !== null) {
-            $this->refunds->paymentOnHeldOrder($refund, $intent->hash);
-        }
 
         return true;
     }

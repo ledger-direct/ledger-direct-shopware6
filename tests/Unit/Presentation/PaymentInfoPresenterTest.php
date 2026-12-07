@@ -3,6 +3,7 @@
 namespace Hardcastle\LedgerDirect\Tests\Unit\Presentation;
 
 use Hardcastle\LedgerDirect\Core\Payment\PaymentIntent;
+use Hardcastle\LedgerDirect\Core\Payment\PaymentStatus;
 use Hardcastle\LedgerDirect\Core\Payment\SettlementPolicy;
 use Hardcastle\LedgerDirect\Presentation\Explorer;
 use Hardcastle\LedgerDirect\Presentation\PaymentInfoPresenter;
@@ -25,7 +26,8 @@ class PaymentInfoPresenterTest extends TestCase
         $view = PaymentInfoPresenter::present($intent, new SettlementPolicy());
 
         self::assertSame('waiting', $view['status']['state']);
-        self::assertSame(1, $view['status']['schema_version']);
+        self::assertSame(2, $view['status']['schema_version']);
+        self::assertNull($view['status']['refund']);
         self::assertSame('XRP', $view['display']['asset']);
         self::assertSame('testnet', $view['display']['network']);
         self::assertSame('40', $view['display']['amountRequested']);
@@ -41,6 +43,36 @@ class PaymentInfoPresenterTest extends TestCase
         self::assertNull($view['display']['paidAsset']);
         self::assertNull($view['display']['hash']);
         self::assertNull($view['display']['explorerUrl']);
+    }
+
+    /**
+     * While a refund holds the order the card gets the core's `refund`, and
+     * nothing is due: the rest of a sum that counts refunded money is no
+     * rest. What arrived and the transaction stay.
+     */
+    public function testWhileARefundHoldsTheOrderNothingIsDueAndTheStateIsRefund(): void
+    {
+        $intent = $this->xrpQuote()->withFulfillment('HASH-HALF', 15.0, 'C0000001');
+
+        $view = PaymentInfoPresenter::present($intent, new SettlementPolicy(), PaymentStatus::HOLD_EXECUTED);
+
+        self::assertSame('refund', $view['status']['state']);
+        self::assertSame('executed', $view['status']['refund']);
+        self::assertSame(15.0, $view['status']['amount_paid']);
+        self::assertNull($view['status']['shortfall']);
+        self::assertSame('15', $view['display']['amountPaid']);
+        self::assertNull($view['display']['shortfall']);
+        self::assertSame('HASH-HALF', $view['display']['hash']);
+    }
+
+    /** Nor is a quote's validity shown while a refund holds the order, also with nothing on record. */
+    public function testWhileARefundHoldsTheOrderTheQuotesValidityIsNotShown(): void
+    {
+        $view = PaymentInfoPresenter::present($this->xrpQuote(expiry: 1_800_000_000), new SettlementPolicy(), PaymentStatus::HOLD_OPEN);
+
+        self::assertSame('refund', $view['status']['state']);
+        self::assertNull($view['display']['quoteValidUntil']);
+        self::assertNull($view['display']['shortfall']);
     }
 
     public function testAPartialPaymentShowsWhatArrivedWhatIsDueAndTheTransaction(): void

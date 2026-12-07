@@ -102,16 +102,18 @@ whether or not the customer is still looking at the page. **Paid partially** as 
 arrives that does not settle the order — also for a payment in another token or from another issuer,
 where nothing is credited but money is there and Shopware has no closer state. The numbers behind
 that state are on the **LedgerDirect card** of the order detail (tab *Details*, under the transaction
-card): the payment's state in the core's five words, what was quoted (asset, amount, rate, receiving
+card): the payment's state in the core's six words, what was quoted (asset, amount, rate, receiving
 account, destination tag, issuer for a token, quote validity), what arrived — naming the other token
 and its issuer when it was the wrong one —, what is still due, and the transaction as a link to the
 XRPL explorer. The card is read-only and computed on the server; it is the same payload the payment
 page polls. A transaction the merchant closed by hand (cancelled, failed, refunded) is never reopened
 by a late payment. And while a refund of the order's money is open or paid out, no payment sets the
-transaction to **Paid** by itself: the sum would still count what went back. The administration gets a
-notification of a payment in the order's asset on an order that still waits for payment, and the
-payment page shows a notice instead of a payment request. A payment in another asset, or on an order
-already marked refunded, is listed under **Received payments** without a notification.
+transaction to **Paid** by itself: the sum would still count what went back. The card's state is then
+*Refund in progress* or *Refund paid out*, with what arrived and nothing as still due, and the payment
+page shows a notice instead of a payment request. A payment on the order after the refund was created,
+in any asset, is the core's finding on the refund: the scheduled task looks for it while the refund is
+open and for a week after it was paid out, the administration gets one notification of it, and the
+refund shows it.
 
 Under it, the card **Received payments** lists the ledger payments of every LedgerDirect transaction
 of the order, each transaction with its own: when it arrived, the sender, the amount, and the
@@ -390,7 +392,7 @@ answer it, under the sales channel's `sw-access-key` like every Store API call:
 |---|---|
 | `GET /store-api/ledger-direct/payment/quote/{orderId}?deepLinkCode=…` | the values the payment page is built from: the flat fields from the first release and, under `page` (`schema_version` 1), the complete set — state, seconds left, the amounts as the page shows them, account, destination tag or memo id, issuer and currency code for a token, the payment request for the QR code, explorer base, accent colour, wallet-app identifiers. The same set the storefront's own page renders from |
 | `POST /store-api/ledger-direct/payment/refresh/{orderId}?deepLinkCode=…` | a current quote, re-quoting an order whose quote has expired — the "quote expired" button; an order with a payment on record gets its current quote back unchanged; account and tag stay as they were unless the merchant changed the receiving account in between |
-| `GET /store-api/ledger-direct/payment/check/{orderId}?deepLinkCode=…` | the payment status (`INVARIANTS.md` in the core, "Payment status") plus `hash` once a payment is on record and `redirect` once the order no longer waits; polls the ledger, throttled |
+| `GET /store-api/ledger-direct/payment/check/{orderId}?deepLinkCode=…` | the payment status (`INVARIANTS.md` in the core, "Payment status", schema 2) plus `hash` once a payment is on record and `redirect` once the order no longer waits; polls the ledger, throttled |
 
 Access is the order's `deepLinkCode` — the code behind the guest order link in the confirmation mail —
 or the customer of the session, no login. A wrong code and another customer's order are answered
@@ -414,8 +416,8 @@ is open or was paid out and the order still waits for payment, `quote` and `refr
 `LEDGER_DIRECT__REFUND_IN_PROGRESS` (with `state` `open` or `executed`): show a notice instead of
 payment instructions and do not poll. An order that no longer waits answers 410 as before, also once
 the refund is booked and the transaction is "refunded". A page
-that is already open is told by `check`, which then answers the fields of the quote alone, without
-what arrived, and a `redirect` to your order page. The three routes are described in the
+that is already open is told by `check`, which then answers the state `refund` (with `refund` `open` or
+`executed`, what arrived and nothing due) and a `redirect` to your order page. The three routes are described in the
 Store API's OpenAPI document, `/store-api/_info/openapi3.json`, under the tag LedgerDirect. The Store API answers cross-origin requests with
 Shopware's CORS headers, on these routes as on the core's.
 
