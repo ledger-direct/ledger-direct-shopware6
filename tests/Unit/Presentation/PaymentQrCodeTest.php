@@ -91,7 +91,9 @@ class PaymentQrCodeTest extends TestCase
     {
         $svg = self::svg(PaymentQrCode::dataUri($text));
         self::assertSame(1, preg_match('/<path[^>]* d="([^"]+)"/', $svg, $match), 'one path draws the code');
-        self::assertSame(1, preg_match('/translate\(1,\s*1\)/', $svg), 'a margin of one module');
+        // BaconQrCode 3.0.0 writes translate(1.000,1.000), 3.1 translate(1,1).
+        self::assertSame(1, preg_match('/translate\((?<x>[\d.]+),\s*(?<y>[\d.]+)\)/', $svg, $margin), 'the code sits behind a margin');
+        self::assertSame([1.0, 1.0], [(float) $margin['x'], (float) $margin['y']], 'a margin of one module');
 
         $edges = [];
         foreach (preg_split('/(?=M)/', trim($match[1]), -1, PREG_SPLIT_NO_EMPTY) ?: [] as $subpath) {
