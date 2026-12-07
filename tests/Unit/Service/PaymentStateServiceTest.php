@@ -384,7 +384,9 @@ class PaymentStateServiceTest extends TestCase
      */
     public function testWithoutATransitionToTheStateAPaymentCallsForTheStateStays(): void
     {
-        $this->orderTransactionService->shouldReceive('getOrderTransactionById')->once()->andReturn($this->transaction('reminded'));
+        /** @var OrderTransactionService&Mockery\MockInterface $orderTransactions */
+        $orderTransactions = $this->orderTransactionService;
+        $orderTransactions->shouldReceive('getOrderTransactionById')->once()->andReturn($this->transaction('reminded'));
         $service = new PaymentStateService($this->stateHandler, $this->orderTransactionService, new SettlementPolicy(), $this->logger, $this->refunds, PaymentTransitions::over($this->stateHandler, ['cancel' => 'cancelled']));
 
         $this->assertNull($service->applyState($this->transaction('reminded'), self::settled(), $this->context));
@@ -403,7 +405,9 @@ class PaymentStateServiceTest extends TestCase
      */
     public function testATransactionSetToPaidMeanwhileIsNoMissingTransition(): void
     {
-        $this->orderTransactionService->shouldReceive('getOrderTransactionById')->once()->with(self::TX_ID, $this->context)->andReturn($this->transaction('paid'));
+        /** @var OrderTransactionService&Mockery\MockInterface $orderTransactions */
+        $orderTransactions = $this->orderTransactionService;
+        $orderTransactions->shouldReceive('getOrderTransactionById')->once()->with(self::TX_ID, $this->context)->andReturn($this->transaction('paid'));
         $service = new PaymentStateService($this->stateHandler, $this->orderTransactionService, new SettlementPolicy(), $this->logger, $this->refunds, PaymentTransitions::over($this->stateHandler, ['cancel' => 'cancelled', 'chargeback' => 'chargeback']));
 
         $this->assertSame('paid', $service->applyState($this->transaction('open'), self::settled(), $this->context));
