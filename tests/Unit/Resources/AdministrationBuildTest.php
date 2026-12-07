@@ -53,8 +53,10 @@ class AdministrationBuildTest extends TestCase
             )['ledger-direct']['paymentCard']['identifier'];
 
             foreach (PaymentMethodInstaller::supportedChains() as $chain) {
-                $this->assertStringContainsString(
-                    $chain->chain . ':"' . $source[$chain->chain] . '"',
+                // The build writes a small snippet file as an object and a large one as JSON:
+                // the key is bare in the one and quoted in the other.
+                $this->assertMatchesRegularExpression(
+                    '/"?' . preg_quote($chain->chain, '/') . '"?:"' . preg_quote($source[$chain->chain], '/') . '"/',
                     $script,
                     "{$locale}: identifier.{$chain->chain} is not in the built script; rebuild the administration"
                 );
@@ -103,6 +105,58 @@ class AdministrationBuildTest extends TestCase
             foreach ((array) preg_split('/\$\{[^}]*\}/', $route, -1, PREG_SPLIT_NO_EMPTY) as $part) {
                 $this->assertStringContainsString((string) $part, $script, "{$route} is not in the built script; rebuild the administration");
             }
+        }
+    }
+
+    /**
+     * The refund texts are compiled into the script like every other. A
+     * sentence changed in the sources without a new build would still read
+     * the old way in the shop, or show its key.
+     */
+    public function testTheBuiltScriptHasTheRefundTextsOfTheSources(): void
+    {
+        $script = (string) file_get_contents(self::BUILD . '/' . self::json('/.vite/manifest.json')['main.js']['file']);
+
+        foreach (['en-GB', 'de-DE'] as $locale) {
+            $refund = json_decode(
+                (string) file_get_contents(__DIR__ . '/../../../src/Resources/app/administration/src/snippet/' . $locale . '.json'),
+                true,
+                512,
+                JSON_THROW_ON_ERROR
+            )['ledger-direct']['refund'];
+
+            $texts = [
+                $refund['payBack'],
+                $refund['dialog']['create'],
+                $refund['dialog']['inAsset'],
+                $refund['dialog']['choiceQuestion'],
+                $refund['request']['destination'],
+                $refund['status']['awaiting_execution'],
+                $refund['notice']['transaction_already_assigned'],
+                $refund['finding']['duplicate'],
+            ];
+
+            foreach ($texts as $text) {
+                $this->assertStringContainsString($text, $script, "{$locale}: \"{$text}\" is not in the built script; rebuild the administration");
+            }
+        }
+    }
+
+    /**
+     * The administration draws one QR code and takes the module for it from
+     * the payment page's package. Nothing else of that package belongs in
+     * this script: its wallet modules are megabytes the order page would load.
+     */
+    public function testTheBuiltScriptCarriesTheQrCodeAndNothingElseOfThePaymentPage(): void
+    {
+        $file = self::BUILD . '/' . self::json('/.vite/manifest.json')['main.js']['file'];
+        $script = (string) file_get_contents($file);
+
+        $this->assertStringContainsString('data-ld-payment-uri', $script, 'the QR module is not in the built script');
+        $this->assertLessThan(200_000, filesize($file), 'the script has grown beyond what the cards, the texts and a QR code need');
+
+        foreach (['walletconnect', 'xrpl-connect', 'gemwallet', 'data-ld-poll-url'] as $foreign) {
+            $this->assertStringNotContainsString($foreign, $script, "{$foreign} belongs to the payment page, not to the administration");
         }
     }
 

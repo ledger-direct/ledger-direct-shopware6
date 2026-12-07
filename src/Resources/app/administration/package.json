@@ -1,0 +1,11 @@
+{
+  "name": "ledger-direct-administration",
+  "version": "0.0.1",
+  "private": true,
+  "description": "LedgerDirect in the Shopware 6 administration: the QR code of a refund's payment request is drawn by @ledger-direct/payment-ui",
+  "license": "MIT",
+  "dependencies": {
+    "@ledger-direct/payment-ui": "github:ledger-direct/ledger-direct-payment-ui#0.6.0",
+    "qrcode-generator": "^2.0.4"
+  }
+}

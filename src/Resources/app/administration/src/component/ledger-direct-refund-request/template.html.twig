@@ -1,0 +1,192 @@
+{% block ledger_direct_refund_request %}
+<article class="ledger-direct-refund-request" :class="'ledger-direct-refund-request--' + refund.status">
+    {% block ledger_direct_refund_request_heading %}
+    <header class="ledger-direct-refund-request__heading">
+        <span>
+            {{ $tc('ledger-direct.refund.purpose.' + refund.purpose) }}:
+            <strong>{{ refund.amount }} {{ assetLabel }}</strong>
+            <template v-if="refund.fiat_amount">({{ refund.fiat_amount }} {{ refund.fiat_currency }})</template>
+        </span>
+        <sw-label :variant="statusVariant" appearance="pill" size="medium">
+            {{ $tc('ledger-direct.refund.status.' + refund.status) }}
+        </sw-label>
+    </header>
+    <p class="ledger-direct-refund-request__meta">
+        {{ $tc('ledger-direct.refund.request.createdBy', 0, { user: refund.created_by, date: dateFilter(refund.created_at * 1000, { hour: '2-digit', minute: '2-digit' }) }) }}
+        <template v-if="refund.reason"><br>{{ $tc('ledger-direct.refund.request.reason') }}: {{ refund.reason }}</template>
+    </p>
+    {% endblock %}
+
+    {% block ledger_direct_refund_request_open %}
+    <template v-if="paymentUri">
+        <mt-banner
+            v-if="refund.destination.origin === 'stated'"
+            class="ledger-direct-refund-request__stated"
+            variant="attention"
+            :closable="false"
+        >
+            {{ $tc('ledger-direct.refund.request.destinationEntered', 0, { user: refund.created_by, date: dateFilter(refund.created_at * 1000, { hour: '2-digit', minute: '2-digit' }) }) }}
+            <template v-if="refund.destination.tag === null">
+                {{ $tc('ledger-direct.refund.request.withoutTagConfirmed') }}
+            </template>
+        </mt-banner>
+
+        <p class="ledger-direct-refund-request__how">{{ $tc('ledger-direct.refund.request.how') }}</p>
+
+        <div class="ledger-direct-refund-request__body">
+            <div ref="request" class="ledger-direct-refund-request__qr" :data-ld-payment-uri="paymentUri">
+                <div data-ld-qr :data-ld-qr-label="$tc('ledger-direct.refund.request.qrLabel')"></div>
+            </div>
+
+            <dl class="ledger-direct-refund-request__fields">
+                <dt>{{ $tc('ledger-direct.refund.request.payingAccount') }}</dt>
+                <dd><code>{{ refund.paying_account }}</code></dd>
+
+                <dt>{{ $tc('ledger-direct.refund.request.destination') }}</dt>
+                <dd>
+                    <code>{{ refund.destination.account }}</code>
+                    <mt-button size="x-small" variant="secondary" @click="copy('destination', refund.destination.account)">
+                        {{ copied === 'destination' ? $tc('ledger-direct.refund.request.copied') : $tc('ledger-direct.refund.request.copy') }}
+                    </mt-button>
+                </dd>
+
+                <dt>{{ $tc('ledger-direct.refund.request.destinationTag') }}</dt>
+                <dd v-if="refund.destination.tag !== null">
+                    <code>{{ refund.destination.tag }}</code>
+                    <mt-button size="x-small" variant="secondary" @click="copy('tag', refund.destination.tag)">
+                        {{ copied === 'tag' ? $tc('ledger-direct.refund.request.copied') : $tc('ledger-direct.refund.request.copy') }}
+                    </mt-button>
+                </dd>
+                <dd v-else>{{ $tc('ledger-direct.refund.request.noTag') }}</dd>
+
+                <dt>{{ $tc('ledger-direct.refund.request.amount') }}</dt>
+                <dd>
+                    <code>{{ refund.amount }}</code> {{ assetLabel }}
+                    <mt-button size="x-small" variant="secondary" @click="copy('amount', refund.amount)">
+                        {{ copied === 'amount' ? $tc('ledger-direct.refund.request.copied') : $tc('ledger-direct.refund.request.copy') }}
+                    </mt-button>
+                </dd>
+
+                <template v-if="refund.asset.issuer">
+                    <dt>{{ $tc('ledger-direct.paymentCard.issuer') }}</dt>
+                    <dd><code>{{ refund.asset.issuer }}</code></dd>
+                </template>
+            </dl>
+        </div>
+
+        <div class="ledger-direct-refund-request__actions">
+            <mt-button size="small" variant="secondary" @click="copy('link', paymentUri)">
+                {{ copied === 'link' ? $tc('ledger-direct.refund.request.copied') : $tc('ledger-direct.refund.request.copyLink') }}
+            </mt-button>
+            <mt-button
+                class="ledger-direct-refund-request__watch"
+                size="small"
+                variant="secondary"
+                :disabled="isWatching"
+                @click="watch"
+            >
+                {{ isWatching ? $tc('ledger-direct.refund.request.watching') : $tc('ledger-direct.refund.request.check') }}
+            </mt-button>
+        </div>
+
+        <p v-if="sync === 'failed'" class="ledger-direct-refund-request__warning">
+            {{ $tc('ledger-direct.refund.request.ledgerUnreachable') }}
+        </p>
+    </template>
+    {% endblock %}
+
+    {% block ledger_direct_refund_request_executed %}
+    <dl v-if="refund.execution" class="ledger-direct-refund-request__fields">
+        <dt>{{ $tc('ledger-direct.paymentCard.transaction') }}</dt>
+        <dd>
+            <a v-if="explorerUrl(refund.execution.hash)" :href="explorerUrl(refund.execution.hash)" target="_blank" rel="noopener noreferrer"><code>{{ refund.execution.hash }}</code></a>
+            <code v-else>{{ refund.execution.hash }}</code>
+        </dd>
+
+        <dt>{{ $tc('ledger-direct.refund.request.delivered') }}</dt>
+        <dd>{{ refund.execution.delivered_amount }} {{ assetLabel }}</dd>
+
+        <dt>{{ $tc('ledger-direct.refund.request.executedAt') }}</dt>
+        <dd>{{ dateFilter(refund.execution.executed_at * 1000, { hour: '2-digit', minute: '2-digit' }) }}</dd>
+
+        <template v-if="refund.execution.deviations.length > 0">
+            <dt>{{ $tc('ledger-direct.refund.request.deviations') }}</dt>
+            <dd>
+                <div v-for="deviation in refund.execution.deviations" :key="deviation" class="ledger-direct-refund-request__warning">
+                    {{ $tc('ledger-direct.refund.deviation.' + deviation) }}
+                </div>
+            </dd>
+        </template>
+    </dl>
+    <p v-if="refund.execution && bookedWithoutStateChange" class="ledger-direct-refund-request__warning">
+        {{ $tc('ledger-direct.refund.request.stateUnchanged', 0, { note: refund.booking.note }) }}
+    </p>
+    <p v-else-if="refund.execution && refund.booking.booked_at" class="ledger-direct-refund-request__meta">
+        {{ $tc('ledger-direct.refund.request.booked') }}
+    </p>
+    {% endblock %}
+
+    {% block ledger_direct_refund_request_findings %}
+    <ul v-if="refund.findings.length > 0" class="ledger-direct-refund-request__findings">
+        <li v-for="finding in refund.findings" :key="finding.code + finding.hash" class="ledger-direct-refund-request__warning">
+            {{ findingText(finding) }}
+            <a v-if="explorerUrl(finding.hash)" :href="explorerUrl(finding.hash)" target="_blank" rel="noopener noreferrer"><code>{{ finding.hash }}</code></a>
+            <code v-else>{{ finding.hash }}</code>
+        </li>
+    </ul>
+    {% endblock %}
+
+    {% block ledger_direct_refund_request_outcome %}
+    <p v-if="outcome && outcome !== 'cancelled'" class="ledger-direct-refund-request__warning">
+        {{ $tc('ledger-direct.refund.cancel.' + outcome) }}
+    </p>
+    <p v-if="failed" class="ledger-direct-refund-request__warning">
+        {{ $tc('ledger-direct.refund.request.failed') }}
+    </p>
+    <ul v-if="refusal" class="ledger-direct-refund-request__findings">
+        <li v-for="notice in refusal" :key="notice.code" class="ledger-direct-refund-request__warning">{{ noticeText(notice) }}</li>
+    </ul>
+    {% endblock %}
+
+    {% block ledger_direct_refund_request_edit %}
+    <div v-if="canEdit && refund.status !== 'executed'" class="ledger-direct-refund-request__edit">
+        <div class="ledger-direct-refund-request__attach">
+            <label :for="'ledger-direct-refund-hash-' + refund.id">{{ $tc('ledger-direct.refund.request.attachLabel') }}</label>
+            <input
+                :id="'ledger-direct-refund-hash-' + refund.id"
+                v-model="hash"
+                class="ledger-direct-refund-request__hash"
+                type="text"
+                autocomplete="off"
+                spellcheck="false"
+                :placeholder="$tc('ledger-direct.refund.request.attachPlaceholder')"
+            >
+            <mt-button size="small" variant="secondary" :disabled="isBusy || hash.trim() === ''" @click="attach">
+                {{ $tc('ledger-direct.refund.request.attach') }}
+            </mt-button>
+        </div>
+
+        <div v-if="isAwaiting" class="ledger-direct-refund-request__cancel">
+            <mt-button
+                v-if="!confirmingCancel"
+                size="small"
+                variant="secondary"
+                :disabled="isBusy"
+                @click="confirmingCancel = true"
+            >
+                {{ $tc('ledger-direct.refund.request.cancel') }}
+            </mt-button>
+            <template v-else>
+                <span>{{ $tc('ledger-direct.refund.request.cancelQuestion') }}</span>
+                <mt-button size="small" variant="critical" :disabled="isBusy" @click="cancel">
+                    {{ $tc('ledger-direct.refund.request.cancelConfirm') }}
+                </mt-button>
+                <mt-button size="small" variant="secondary" @click="confirmingCancel = false">
+                    {{ $tc('ledger-direct.refund.request.cancelKeep') }}
+                </mt-button>
+            </template>
+        </div>
+    </div>
+    {% endblock %}
+</article>
+{% endblock %}

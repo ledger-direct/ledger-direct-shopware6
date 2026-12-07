@@ -59,6 +59,156 @@
                 "issuer_frozen": "{asset} n'est pas proposé au paiement : l'émetteur {issuer} a gelé toutes ses trustlines.",
                 "not_checked": "Le registre n'a pas pu être interrogé pour l'instant ({error}). D'ici là, aucun jeton n'est proposé ; {native} l'est."
             }
+        },
+        "refund": {
+            "payBack": "Rembourser",
+            "unreadable": "Les remboursements de cette transaction n'ont pas pu être lus. Rien ne peut en être remboursé tant que ce n'est pas éclairci.",
+            "sums": {
+                "refunded": "Remboursé",
+                "pending": "Demandé",
+                "refundable": "Encore remboursable"
+            },
+            "purpose": {
+                "order_refund": "Remboursement de la commande",
+                "surplus_return": "Restitution d'un trop-perçu",
+                "wrong_asset_return": "Restitution d'un mauvais jeton"
+            },
+            "status": {
+                "awaiting_execution": "En attente du paiement",
+                "executed": "Remboursé",
+                "cancelled": "Retiré"
+            },
+            "deviation": {
+                "other_account": "Payé depuis un autre compte que le compte de réception.",
+                "amount": "Un autre montant que celui demandé a été payé.",
+                "after_cancel": "Payé après le retrait du remboursement."
+            },
+            "finding": {
+                "destination_mismatch": "Un paiement portant la référence de ce remboursement est allé à un autre compte :",
+                "tag_mismatch": "Un paiement est arrivé à la destination sans le bon destination tag :",
+                "amount_mismatch": "Un autre montant a été payé pour ce remboursement :",
+                "duplicate": "Ce remboursement a été payé une seconde fois :",
+                "after_cancel": "Un paiement a été effectué après le retrait de ce remboursement :",
+                "paid_before": "Un paiement vers cette destination a eu lieu avant que le remboursement existe :",
+                "unreadable": "Une transaction du compte payeur vers cette destination n'a pas pu être lue :",
+                "failed_attempt": "Le registre a refusé un paiement pour ce remboursement ({result}) :",
+                "unknown": "Une transaction concerne ce remboursement ({code}) :"
+            },
+            "cancel": {
+                "executed": "Non retiré : le remboursement a été payé entre-temps.",
+                "not_verified": "Non retiré : le registre n'a pas pu être lu jusqu'au bout, personne ne sait donc si le remboursement a été payé. Réessayez dans un instant.",
+                "conflict": "Le remboursement a changé pendant son retrait. Réessayez."
+            },
+            "request": {
+                "createdBy": "Créé par {user} le {date}",
+                "reason": "Motif",
+                "destinationEntered": "La destination a été saisie par {user} le {date}. Elle ne provient pas du paiement.",
+                "withoutTagConfirmed": "Sans destination tag, confirmé par le même utilisateur.",
+                "how": "Scannez le code avec le portefeuille du compte payeur, ou ouvrez-y le lien, puis signez le paiement. La boutique n'envoie rien elle-même.",
+                "qrLabel": "Demande de paiement du remboursement",
+                "payingAccount": "Payer depuis",
+                "destination": "Compte de destination",
+                "destinationTag": "Destination tag",
+                "noTag": "aucun",
+                "amount": "Montant",
+                "copy": "Copier",
+                "copied": "Copié",
+                "copyLink": "Copier le lien",
+                "check": "Vérifier le paiement",
+                "watching": "Vérification du paiement …",
+                "ledgerUnreachable": "Le registre n'a pas pu être lu jusqu'au bout. Le remboursement est peut-être payé sans que cela apparaisse déjà ici.",
+                "delivered": "Arrivé",
+                "executedAt": "Payé le",
+                "deviations": "Diffère de la demande",
+                "stateUnchanged": "L'état de paiement de la commande n'a pas été modifié par ce remboursement ({note}).",
+                "booked": "Inscrit sur la commande. Rechargez la page pour voir l'état de paiement actuel de la commande.",
+                "failed": "La demande a échoué. Réessayez.",
+                "attachLabel": "Payé autrement ? Indiquez la transaction",
+                "attachPlaceholder": "Hash de la transaction",
+                "attach": "Attribuer",
+                "cancel": "Retirer le remboursement",
+                "cancelQuestion": "Retirer ce remboursement ? Le registre est lu au préalable.",
+                "cancelConfirm": "Retirer",
+                "cancelKeep": "Conserver"
+            },
+            "dialog": {
+                "title": "Rembourser un paiement",
+                "payment": "{amount} {asset} reçus de",
+                "noSending": "La boutique n'envoie rien. Vous obtenez une demande de paiement à signer dans le portefeuille de votre compte de réception.",
+                "purpose": "Ce qui est remboursé",
+                "upTo": "jusqu'à {amount} {asset}",
+                "amount": "Combien",
+                "everything": "Tout ce qui peut encore être remboursé",
+                "inAsset": "En {asset}",
+                "inCurrency": "En {currency}, converti au taux de la commande",
+                "reason": "Motif (facultatif, interne)",
+                "previewTitle": "Ce qui serait créé",
+                "sourceTag": "Source tag du paiement",
+                "sourceTagHint": "(une indication seulement ; il n'est pas utilisé comme destination tag)",
+                "choiceQuestion": "Le client a-t-il payé depuis son propre portefeuille ?",
+                "choiceWhy": "Ce remboursement n'a pas de destination tag. Sur une plateforme d'échange, l'argent arriverait et n'appartiendrait à personne. Votre réponse est enregistrée sous votre nom.",
+                "choiceConfirmed": "Oui, le client a confirmé qu'il s'agit de son propre portefeuille",
+                "choiceUnknown": "Je ne sais pas",
+                "askTheCustomer": "Demandez alors au client une adresse et un destination tag pour le remboursement. Aucun remboursement n'est créé maintenant.",
+                "failed": "La demande a échoué. Réessayez.",
+                "close": "Fermer",
+                "check": "Vérifier",
+                "create": "Créer la demande de paiement"
+            },
+            "notice": {
+                "unknown": "La demande n'a pas été acceptée ({code}).",
+                "source_not_found": "Le paiement est introuvable sur le registre.",
+                "purpose_not_allowed": "Ce paiement ne peut pas être remboursé à ce titre.",
+                "amount_invalid": "Le montant est illisible. Utilisez des chiffres et un point comme séparateur décimal, sans plus de décimales que l'actif n'en a.",
+                "amount_exceeds_refundable": "Le montant dépasse ce qui peut encore être remboursé de ce paiement ({refundable}).",
+                "amount_exceeds_surplus": "Le montant dépasse le trop-perçu qui peut encore être restitué ({surplus}).",
+                "fiat_basis_mismatch": "La valeur de la commande ne correspond plus à l'offre pour laquelle le paiement a été fait. Saisissez plutôt le montant dans l'actif.",
+                "duplicate_open_refund": "Un remboursement ouvert avec la même destination, le même tag et le même montant existe déjà.",
+                "conflict": "Une autre demande pour ce paiement est arrivée au même moment. Vérifiez de nouveau.",
+                "ledger_unavailable": "Le registre n'a pas pu être interrogé à l'instant ({error}). Réessayez dans un instant.",
+                "destination_invalid": "La destination n'est pas une adresse de compte valide.",
+                "destination_is_paying_account": "La destination est votre propre compte de réception.",
+                "destination_is_issuer": "La destination est l'émetteur du jeton.",
+                "tag_required": "Le compte de destination exige un destination tag.",
+                "tag_invalid": {
+                    "default": "Le destination tag n'est pas valide.",
+                    "not_a_tag": "Le destination tag n'est pas un nombre entier entre 0 et 4294967295.",
+                    "repetition_differs": "Les deux saisies du destination tag diffèrent.",
+                    "tag_without_destination": "Un destination tag a été saisi sans destination."
+                },
+                "sender_may_be_shared": {
+                    "default": "Le compte d'où venait le paiement est peut-être partagé par de nombreux clients. Pas de remboursement sans destination tag.",
+                    "requires_tag": "Le compte d'où venait le paiement exige un destination tag : de nombreux clients le partagent peut-être, comme sur une plateforme d'échange. Sans tag, l'argent y arriverait et n'appartiendrait à personne. Demandez au client une adresse et un destination tag.",
+                    "source_unreadable": "Le paiement n'a pas pu être lu sur le registre, personne ne peut donc dire s'il venait d'un compte partagé. Pas de remboursement sans destination tag.",
+                    "source_tag": "Le paiement portait un source tag : il venait probablement d'un compte que de nombreux clients partagent, comme sur une plateforme d'échange. Pas de remboursement sans destination tag. Demandez au client une adresse et un destination tag."
+                },
+                "confirmation_required": "Sans destination tag, le remboursement nécessite votre confirmation que le client a payé depuis son propre portefeuille.",
+                "destination_not_activated": "Le compte de destination n'existe pas sur le registre.",
+                "destination_deposit_auth": "La destination n'accepte que les paiements d'expéditeurs qu'elle a autorisés. Le paiement sera peut-être refusé.",
+                "trustline_missing": "La destination n'a pas de trust line pour ce jeton ; le paiement serait refusé.",
+                "trustline_not_authorized": "L'émetteur n'a pas autorisé la trust line de la destination ; le paiement serait refusé.",
+                "trustline_frozen": "La trust line de la destination est gelée. Le paiement sera peut-être refusé.",
+                "trustline_full": "La trust line de la destination a atteint sa limite ; le paiement serait refusé.",
+                "issuer_frozen": "L'émetteur a gelé le jeton ; le paiement serait refusé.",
+                "transfer_fee": "L'émetteur prélève des frais de transfert. Un portefeuille qui envoie exactement le montant demandé ne peut pas payer cette demande.",
+                "paid_across_assets": "Le client a payé avec un autre actif via la bourse du registre. Le remboursement se fait dans l'actif que la boutique a reçu ; le client a besoin d'une trust line pour celui-ci.",
+                "check_tag_in_wallet": "La destination n'impose pas le destination tag. Vérifiez le tag dans le portefeuille avant de signer.",
+                "paid_before": "Votre compte a déjà envoyé un paiement à cette destination depuis celui qui est remboursé. Il a peut-être été remboursé à la main : indiquez alors cette transaction au lieu de payer de nouveau.",
+                "prior_payments_not_checked": "Les paiements de votre compte depuis lors n'ont pas pu être lus. Un paiement antérieur vers cette destination existe peut-être.",
+                "refund_not_found": "Le remboursement n'existe plus.",
+                "already_executed": "Le remboursement est déjà payé.",
+                "transaction_not_found": "Le registre ne connaît aucune transaction avec ce hash.",
+                "transaction_not_validated": "La transaction n'est pas encore validée. Réessayez dans un instant.",
+                "transaction_failed": "Le registre a refusé cette transaction ({result}).",
+                "transaction_mismatch": {
+                    "default": "Cette transaction n'a pas payé ce remboursement.",
+                    "type": "Cette transaction n'est pas un paiement.",
+                    "destination": "Cette transaction n'est pas allée à la destination du remboursement.",
+                    "tag": "Cette transaction ne porte pas le destination tag du remboursement.",
+                    "asset": "Cette transaction n'est pas dans l'actif du remboursement."
+                },
+                "transaction_already_assigned": "Cette transaction a déjà payé un autre remboursement."
+            }
         }
     }
 }

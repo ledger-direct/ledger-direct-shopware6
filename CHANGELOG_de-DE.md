@@ -31,6 +31,16 @@
   `LEDGER_DIRECT__REFUND_IN_PROGRESS`, und `check` antwortet mit `redirect` und nur dem Angebot, ohne
   das Eingegangene; eine Bestellung, die nicht mehr wartet, auch eine als erstattet markierte,
   antwortet wie bisher mit 410.
+- Als Vorbereitung für Erstattungen nennt die Karte „Eingegangene Zahlungen“ der Bestellung je
+  Zahlung, was zurückging, was angefragt ist und was noch zurückgehen kann, und listet ihre
+  Erstattungen. „Zurückzahlen“ (für Benutzer, die Bestellungen bearbeiten dürfen) fragt nach dem
+  Betrag, zeigt vor dem Anlegen, was die Erstattung wäre, und fragt bei einer Erstattung ohne
+  Destination Tag, ob der Kunde aus einer eigenen Wallet gezahlt hat; keine der beiden Antworten ist
+  vorbelegt. Eine Erstattung zeigt ihre Zahlungsanfrage als QR-Code und Link, bis sie gezahlt oder
+  zurückgezogen ist, mit dem Konto, von dem zu zahlen ist, und danach die Transaktion, Abweichungen
+  von der Anfrage und alles, was Ihr Konto sonst an dieses Ziel gezahlt hat. Das Öffnen einer
+  Bestellung fragt keinen Ledger-Knoten; „Nach der Zahlung sehen“ tut es und sieht zehn Minuten
+  lang weiter nach.
 - Der Zahlungsbeleg wird an einer Bestelltransaktion nur noch unter seinem eigenen Zusatzfeld
   geschrieben. Bisher wurden die übrigen Zusatzfelder der Transaktion mitgeschrieben, so wie sie
   einen Moment vorher geladen worden waren, und eine Änderung dazwischen ging verloren.
