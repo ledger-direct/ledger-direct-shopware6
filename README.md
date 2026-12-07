@@ -365,12 +365,16 @@ To move to a new package version: change the tag in `package.json`, run `npm ins
 copy with the installed package.
 
 The administration takes one module from the same package, the QR code of a refund's payment
-request (`src/Resources/app/administration/package.json`). After changing the tag there, run
-`npm install` in that directory and rebuild with `bin/build-administration.sh` of Shopware 6.7 or
-later; commit `src/Resources/public/administration/`. Shopware 6.7 loads the Vite build in `.vite/`
-and `assets/` there; a build on 6.6 writes `js/` instead, which 6.7 does not load. The build is also
-needed after any change to the administration's sources or snippets. Unit tests check selected parts
-of the built script against them (component names, routes, some texts), not all of it.
+request (`src/Resources/app/administration/package.json`). `src/Resources/public/administration/`
+holds two builds of the same sources, both committed: Shopware 6.7 loads the Vite build (`.vite/` and
+`assets/`), Shopware 6.6 the webpack build (`js/ledger-direct.js` and `css/ledger-direct.css`), and
+neither loads the other's. After changing the tag there, or anything in the administration's sources
+or snippets, run `npm install` in that directory and rebuild both, in this order: Shopware's
+`bin/build-administration.sh` in a 6.7 shop, then in a 6.6 shop (the 6.7 build empties the directory
+first; the 6.6 build leaves the Vite files alone, and `SHOPWARE_ADMIN_BUILD_ONLY_EXTENSIONS=1` spares
+it rebuilding Shopware's own administration). Commit the directory. Unit tests check selected parts of
+both built scripts against the sources (component names, routes, some texts), not all of it, and fail
+when the 6.6 build is missing.
 
 Without JavaScript the page still works: the amount, address and tag are server-rendered, the QR
 code is drawn on the server from the same payment request, and the "Check payment now" button is a
