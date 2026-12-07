@@ -98,19 +98,20 @@ jobs:
         run: shopware-cli extension validate --full .
 
   # ---------------------------------------------------------------------------
-  # PHPUnit against a real Shopware 6.7. dockware is started as a normal
+  # PHPUnit against a real Shopware. dockware is started as a normal
   # container (via its own entrypoint), which extracts Shopware, starts MySQL
   # and becomes "healthy" — exactly like the local dev container. Then we
   # docker-exec into it. (Using dockware as a GitHub `container:` does NOT work,
   # because Actions overrides the entrypoint and Shopware stays as a .tar.zst.)
   # ---------------------------------------------------------------------------
   #
-  # Twice: with the newest core the plugin allows, as a shop gets it on install, and with the
-  # oldest, together with the oldest versions of the core's own dependencies the shop permits.
-  # The shop resolves the core itself (the plugin's own lock is never read), so the lower bound in
-  # composer.json is a promise only the second leg checks.
+  # On Shopware 6.7 twice: with the newest core the plugin allows, as a shop gets it on install, and
+  # with the oldest, together with the oldest versions of the core's own dependencies the shop
+  # permits. The shop resolves the core itself (the plugin's own lock is never read), so the lower
+  # bound in composer.json is a promise only that leg checks. And once on Shopware 6.6 with the
+  # newest core: composer.json allows 6.6, whose state machine and APIs differ from 6.7's.
   phpunit:
-    name: PHPUnit (Shopware 6.7, ${{ matrix.core }} core)
+    name: PHPUnit (Shopware ${{ matrix.shopware }}, ${{ matrix.core }} core)
     needs: changes
     # Runs unless the run was cancelled: a failed classification must not skip the tests, because a
     # skipped job counts as passed for required checks.
@@ -119,7 +120,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        shopware: ['6.7']
         core: [newest, lowest]
+        include:
+          - shopware: '6.6'
+            core: newest
     # Empty in a Dependabot pull request, which runs without the repository's secrets; the Docker Hub
     # login below is then skipped and the images are pulled anonymously.
     env:
@@ -141,10 +146,11 @@ jobs:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
-      - name: Start dockware (Shopware 6.7 + DB)
+      - name: Start dockware (Shopware ${{ matrix.shopware }} + DB)
+        env:
+          IMAGE: dockware/shopware:${{ matrix.shopware }}-latest
         run: |
-          # If this exact tag is unavailable, use dockware/shopware:6.7.13.0
-          docker run -d --name shopware dockware/shopware:6.7-latest
+          docker run -d --name shopware "$IMAGE"
           echo "Waiting for Shopware to become healthy..."
           for i in $(seq 1 60); do
             status="$(docker inspect -f '{{.State.Health.Status}}' shopware 2>/dev/null || echo starting)"
