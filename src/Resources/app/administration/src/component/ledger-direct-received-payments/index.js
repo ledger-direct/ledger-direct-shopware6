@@ -71,6 +71,9 @@ Component.register('ledger-direct-received-payments', {
 
     watch: {
         orderId() {
+            // The dialog and the refund created a moment ago belong to the order shown before.
+            this.refunding = null;
+            this.justCreated = null;
             this.load();
         },
     },
@@ -123,12 +126,49 @@ Component.register('ledger-direct-received-payments', {
             this.refunding = { transaction, payment };
         },
 
-        /** The dialog created a refund: it is on the list from now on, and its tile watches for the payment. */
-        onRefundCreated(created) {
-            this.refunding = null;
-            this.justCreated = created.refund.id;
+        /**
+         * The dialog is creating a refund. Whatever becomes of the dialog meanwhile, a refund it
+         * creates is on its payment's row at once, from the creation's answer, and its tile
+         * watches for the payment; the list is read again for the sums and replaces the tile by
+         * the refund's id. One created for the order shown before is listed with that order.
+         */
+        async onRefundCreating(creation) {
+            const order = this.orderId;
+            const dialog = this.refunding;
+            const created = await creation;
 
-            return this.reload();
+            if (created === null || this.orderId !== order) {
+                return;
+            }
+
+            // Closed if it is still the dialog that created it; one opened since stays open.
+            if (this.refunding === dialog) {
+                this.refunding = null;
+            }
+
+            this.justCreated = created.refund.id;
+            this.list(created);
+
+            await this.reload();
+        },
+
+        /** A refund on its payment's row before the list says so, and never twice. */
+        list(created) {
+            const { refund } = created;
+            const transaction = this.transactions.find((candidate) => candidate.orderTransactionId === refund.platform_reference);
+            const payment = transaction && (transaction.payments || []).find(
+                (candidate) => String(candidate.hash).toUpperCase() === String(refund.source_hash).toUpperCase()
+            );
+
+            if (!payment || !payment.refunds) {
+                return;
+            }
+
+            const requests = payment.refunds.requests || [];
+
+            if (!requests.some((request) => request.refund.id === refund.id)) {
+                payment.refunds.requests = [...requests, { refund, paymentUri: created.paymentUri }];
+            }
         },
 
         /**
@@ -141,7 +181,11 @@ Component.register('ledger-direct-received-payments', {
             this.$emit('refreshed');
         },
 
-        /** The list again, without the loading state taking the tiles away while somebody reads them. */
+        /**
+         * The list again, without the loading state taking the tiles away while somebody reads
+         * them. Started while a load is on its way, it is the newest load: its rows are the
+         * ones shown, and its end ends the loading.
+         */
         async reload() {
             this.latestLoad += 1;
             const request = this.latestLoad;
@@ -154,12 +198,17 @@ Component.register('ledger-direct-received-payments', {
                 }
             } catch {
                 // The rows stay as they are; the next load or refresh says what is wrong.
+            } finally {
+                if (request === this.latestLoad) {
+                    this.isLoading = false;
+                }
             }
         },
 
         /**
-         * Asks and shows the rows. Answers what was shown, or null when nothing was: the
-         * request failed, or it was not the newest any more.
+         * Asks and shows the rows. Answers what was asked for the order shown now, also when
+         * a reload started since shows newer rows; null when the request failed or was for the
+         * order shown before.
          */
         async show(ask) {
             // The order can change while an answer is on its way, and the older request can
@@ -168,6 +217,7 @@ Component.register('ledger-direct-received-payments', {
             // loading and refreshing: a refresh for the order before is such an answer too.
             this.latestLoad += 1;
             const request = this.latestLoad;
+            const order = this.orderId;
 
             this.isLoading = true;
             this.failed = false;
@@ -177,7 +227,9 @@ Component.register('ledger-direct-received-payments', {
 
                 if (request === this.latestLoad) {
                     this.transactions = answer.transactions;
+                }
 
+                if (order === this.orderId) {
                     return answer;
                 }
             } catch (error) {

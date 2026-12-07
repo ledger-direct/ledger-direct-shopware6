@@ -21,6 +21,18 @@
         margin-top: 12px;
     }
 
+    &__link {
+        margin: 8px 0 0;
+        overflow-wrap: anywhere;
+
+        code {
+            display: block;
+            margin-top: 4px;
+            font-size: 12px;
+            user-select: all;
+        }
+    }
+
     &__body {
         display: flex;
         gap: 24px;

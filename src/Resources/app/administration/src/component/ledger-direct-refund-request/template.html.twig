@@ -89,6 +89,11 @@
             </mt-button>
         </div>
 
+        <p v-if="linkAsText" class="ledger-direct-refund-request__link">
+            {{ $tc('ledger-direct.refund.request.linkNotCopied') }}
+            <code>{{ paymentUri }}</code>
+        </p>
+
         <p v-if="sync === 'failed'" class="ledger-direct-refund-request__warning">
             {{ $tc('ledger-direct.refund.request.ledgerUnreachable') }}
         </p>

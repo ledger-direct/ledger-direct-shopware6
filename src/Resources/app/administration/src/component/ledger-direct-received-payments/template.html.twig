@@ -132,7 +132,7 @@
         :order-transaction-id="refunding.transaction.orderTransactionId"
         :payment="refunding.payment"
         :quote-currency="refunding.transaction.quoteCurrency || ''"
-        @created="onRefundCreated"
+        @creating="onRefundCreating"
         @close="refunding = null"
     />
     {% endblock %}

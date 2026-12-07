@@ -24,14 +24,20 @@ const { Component } = Shopware;
  *   has to be asked for an address and a destination tag.
  * - **An answer that comes late changes nothing.** Only the newest request
  *   writes, and none writes after the dialog is closed.
+ * - **A creation is the card's to follow.** The card is handed it the
+ *   moment it is sent: Vue drops what a closed dialog emits, and a refund
+ *   created after the merchant closed the dialog is listed all the same.
  */
 Component.register('ledger-direct-refund-dialog', {
     template,
 
     inject: ['ledgerDirectRefundService'],
 
-    /** created: the refund exists, with { refund, paymentUri }; close: the dialog is done. */
-    emits: ['created', 'close'],
+    /**
+     * creating: a refund is being created, with a promise of { refund, paymentUri }, or of null
+     * when none was created; it never rejects. close: the dialog is done.
+     */
+    emits: ['creating', 'close'],
 
     props: {
         orderTransactionId: {
@@ -234,12 +240,15 @@ Component.register('ledger-direct-refund-dialog', {
             this.failed = false;
             this.refusal = null;
 
-            try {
-                const answer = await this.ledgerDirectRefundService.create(body);
+            const creation = this.ledgerDirectRefundService.create(body);
 
-                if (!this.gone) {
-                    this.$emit('created', { refund: answer.refund, paymentUri: answer.paymentUri });
-                }
+            this.$emit('creating', creation.then(
+                (answer) => ({ refund: answer.refund, paymentUri: answer.paymentUri }),
+                () => null,
+            ));
+
+            try {
+                await creation;
             } catch (error) {
                 if (!this.gone && mine === this.latestRequest) {
                     // Refused after all: something changed since the check. It has to be checked again.

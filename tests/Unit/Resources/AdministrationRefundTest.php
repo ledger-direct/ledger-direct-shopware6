@@ -16,7 +16,8 @@ use PHPUnit\Framework\TestCase;
  * that what is created is what was checked, that neither answer to "did the
  * customer pay from a wallet of their own?" is set for the merchant, that
  * opening an order asks no node, that the request to sign is gone the moment
- * a refund is closed, and that an answer which comes late changes nothing.
+ * a refund is closed, and that no answer, whatever its order, takes a closed
+ * refund back.
  *
  * What a template must not do, and that every code the core can answer has a
  * sentence in every language, is read from the sources here.
@@ -51,7 +52,7 @@ class AdministrationRefundTest extends TestCase
         $this->assertStringContainsString('ok      dialog: what was typed leaves as text, as it was typed', $report, 'the run did not reach the dialog');
         $this->assertStringContainsString('ok      tile: opening the order asks no node', $report, 'the run did not reach the tile');
         $this->assertStringNotContainsString('FAILED', $report);
-        $this->assertGreaterThanOrEqual(30, substr_count($report, "\nok      ") + 1, 'cases have gone missing');
+        $this->assertGreaterThanOrEqual(55, substr_count($report, "\nok      ") + 1, 'cases have gone missing');
     }
 
     /**
@@ -166,6 +167,37 @@ class AdministrationRefundTest extends TestCase
     }
 
     /**
+     * Each amount field stands inside the label of its radio button, and
+     * that label names the radio button. The field has a name of its own,
+     * in every language, or a screen reader announces an unnamed text field.
+     */
+    public function testEveryAmountFieldHasANameOfItsOwn(): void
+    {
+        $dialog = (string) file_get_contents(self::SOURCES . '/component/ledger-direct-refund-dialog/template.html.twig');
+        $expected = ['amount' => 'amountInAsset', 'fiatAmount' => 'amountInCurrency'];
+
+        $this->assertSame(2, preg_match_all('/<input\b[^>]*v-model="(amount|fiatAmount)"[^>]*>/s', $dialog, $fields, \PREG_SET_ORDER));
+
+        foreach ($fields as [$field, $model]) {
+            $this->assertMatchesRegularExpression(
+                '/:aria-label="\$tc\(\'ledger-direct\.refund\.dialog\.' . $expected[$model] . '\'/',
+                $field,
+                "the field for {$model} has no name of its own"
+            );
+        }
+
+        foreach (self::LOCALES as $locale) {
+            $texts = self::snippets($locale)['ledger-direct']['refund']['dialog'];
+
+            foreach ($expected as $key) {
+                $this->assertIsString($texts[$key] ?? null, "{$locale}: refund.dialog.{$key}");
+            }
+
+            $this->assertNotSame($texts['amountInAsset'], $texts['amountInCurrency'], $locale);
+        }
+    }
+
+    /**
      * The two answers are radio buttons bound to what the merchant chose,
      * with no model that could carry a default, and the button that creates
      * follows the component's own verdict.
@@ -212,7 +244,7 @@ class AdministrationRefundTest extends TestCase
 
         $open = self::block($tile, 'ledger_direct_refund_request_open');
         $this->assertStringStartsWith('<template v-if="paymentUri">', trim($open));
-        foreach (['<div data-ld-qr ', ':data-ld-payment-uri="paymentUri"', "copy('link', paymentUri)", "copy('destination'", '@click="watch"'] as $inside) {
+        foreach (['<div data-ld-qr ', ':data-ld-payment-uri="paymentUri"', "copy('link', paymentUri)", "copy('destination'", '@click="watch"', '<code>{{ paymentUri }}</code>'] as $inside) {
             $this->assertStringContainsString($inside, $open, $inside);
             $this->assertSame(1, substr_count($tile, $inside), "{$inside} stands outside what is shown for an open refund as well");
         }
