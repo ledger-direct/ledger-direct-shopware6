@@ -1,16 +1,16 @@
 # Unreleased
 - Als Vorbereitung für Erstattungen legt das Update zwei Tabellen an, `ledger_direct_xrpl_refund` und
-  `ledger_direct_xahau_refund`. Noch nutzt sie keine Ansicht des Shops. Sie bleiben bei einer
-  Deinstallation erhalten, wie der Zähler der Destination Tags: Die Zeile einer Erstattung hält fest,
-  was nirgends auf dem Ledger steht (zu welcher Bestellung eine Zahlung gehörte, wer bestätigt hat,
-  wohin das Geld zurückgeht, ob die Erstattung verbucht ist), und ohne sie ließe sich eine Zahlung ein
-  zweites Mal vollständig erstatten.
+  `ledger_direct_xahau_refund`. Sie bleiben bei einer Deinstallation erhalten, wie der Zähler der
+  Destination Tags: Die Zeile einer Erstattung hält fest, was nirgends auf dem Ledger steht (zu
+  welcher Bestellung eine Zahlung gehörte, wer bestätigt hat, wohin das Geld zurückgeht, ob die
+  Erstattung verbucht ist), und ohne sie ließe sich eine Zahlung ein zweites Mal vollständig
+  erstatten.
 - Als Vorbereitung für Erstattungen hat die Admin-API Routen, um eine Erstattung einer Zahlung auf dem
   XRP Ledger oder auf Xahau in der Vorschau zu prüfen, anzulegen, zu lesen und abzubrechen und um die
   Transaktion zu nennen, die sie bezahlt hat (`/api/_action/ledger-direct/refund…`); die Liste der
   eingegangenen Zahlungen einer Bestellung sagt, was von jeder Zahlung noch zurückgehen kann. Eine
   Erstattung ist eine Zahlungsanfrage, die Sie in Ihrer eigenen Wallet signieren: Das Plugin hält
-  keinen Schlüssel und sendet nichts. Noch nutzt keine Ansicht die Routen.
+  keinen Schlüssel und sendet nichts.
 - Als Vorbereitung für Erstattungen wird eine Erstattung an ihrer Bestellung verbucht, sobald der
   Ledger ihre Zahlung zeigt. Die Bestelltransaktion bekommt eine Kopie im Zusatzfeld
   `ledger_direct_refunds` (Transaktions-Hash, Betrag, Asset, Zweck und Datum), und eine Erstattung
@@ -34,13 +34,12 @@
 - Als Vorbereitung für Erstattungen nennt die Karte „Eingegangene Zahlungen“ der Bestellung je
   Zahlung, was zurückging, was angefragt ist und was noch zurückgehen kann, und listet ihre
   Erstattungen. „Zurückzahlen“ (für Benutzer, die Bestellungen bearbeiten dürfen) fragt nach dem
-  Betrag, zeigt vor dem Anlegen, was die Erstattung wäre, und fragt bei einer Erstattung ohne
-  Destination Tag, ob der Kunde aus einer eigenen Wallet gezahlt hat; keine der beiden Antworten ist
-  vorbelegt. Eine Erstattung zeigt ihre Zahlungsanfrage als QR-Code und Link, bis sie gezahlt oder
-  zurückgezogen ist, mit dem Konto, von dem zu zahlen ist, und danach die Transaktion, Abweichungen
-  von der Anfrage und alles, was Ihr Konto sonst an dieses Ziel gezahlt hat. Das Öffnen einer
-  Bestellung fragt keinen Ledger-Knoten; „Nach der Zahlung sehen“ tut es und sieht zehn Minuten
-  lang weiter nach.
+  Betrag, zeigt die Erstattung vor dem Anlegen und fragt ohne Destination Tag, wo nichts auf ein
+  geteiltes Konto hinweist (sonst wird abgelehnt), ob der Kunde aus einer eigenen Wallet gezahlt hat;
+  keine Antwort ist vorbelegt. Eine Erstattung zeigt ihre Zahlungsanfrage als QR-Code und Link, bis
+  sie gezahlt oder zurückgezogen ist, mit dem Konto, von dem zu zahlen ist; nach der Zahlung die
+  Transaktion und Abweichungen; dazu alles, was Ihr Konto sonst an dieses Ziel gezahlt hat. Das Öffnen
+  einer Bestellung fragt keinen Ledger-Knoten; „Nach der Zahlung sehen“ tut es, zehn Minuten lang.
 - Der Zahlungsbeleg wird an einer Bestelltransaktion nur noch unter seinem eigenen Zusatzfeld
   geschrieben. Bisher wurden die übrigen Zusatzfelder der Transaktion mitgeschrieben, so wie sie
   einen Moment vorher geladen worden waren, und eine Änderung dazwischen ging verloren.

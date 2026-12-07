@@ -1,14 +1,14 @@
 # Unreleased
 - In preparation for refunds, the update creates two tables, `ledger_direct_xrpl_refund` and
-  `ledger_direct_xahau_refund`. No screen of the shop uses them yet. They are kept on uninstall, like
-  the destination-tag counter: a refund's row holds what is nowhere on the ledger (which order a
-  payment was for, who confirmed where the money goes back to, whether the refund is booked), and
-  without it a payment could be refunded in full a second time.
+  `ledger_direct_xahau_refund`. They are kept on uninstall, like the destination-tag counter: a
+  refund's row holds what is nowhere on the ledger (which order a payment was for, who confirmed where
+  the money goes back to, whether the refund is booked), and without it a payment could be refunded in
+  full a second time.
 - In preparation for refunds, the admin API has routes to preview, create, read and cancel a refund of
   a payment on the XRP Ledger or Xahau, and to name the transaction that paid one
   (`/api/_action/ledger-direct/refund…`); the list of an order's received payments says what of each
   payment can still go back. A refund is a payment request you sign in your own wallet: the plugin
-  holds no key and sends nothing. No screen uses the routes yet.
+  holds no key and sends nothing.
 - In preparation for refunds, a refund is booked on its order once the ledger shows its payment. The
   order transaction keeps a copy of it in the custom field `ledger_direct_refunds` (transaction hash,
   amount, asset, purpose and date), and a refund of the order's money sets the transaction to
@@ -27,13 +27,13 @@
   `LEDGER_DIRECT__REFUND_IN_PROGRESS`, and `check` answers `redirect` with the quote alone, without
   what arrived; an order that no longer waits, also one marked refunded, answers 410 as before.
 - In preparation for refunds, the order's "Received payments" card says for each payment what went
-  back, what is asked for and what can still go back, and lists its refunds. "Pay back" (for users
-  who may edit orders) asks for the amount, shows what the refund would be before it is created, and
-  where a refund has no destination tag asks whether the customer paid from a wallet of their own;
-  neither answer is set for you. A refund shows its payment request as a QR code and a link until
-  it is paid or withdrawn, with the account to pay from, and afterwards the transaction, what
-  differs from the request, and anything else your account paid to that destination. Opening an
-  order asks no ledger node; "Check for the payment" does, and keeps looking for ten minutes.
+  back, what is asked for and what can still go back, and lists its refunds. "Pay back" (for users who
+  may edit orders) asks for the amount, shows the refund before it is created, and asks whether the
+  customer paid from their own wallet where a refund has no destination tag and nothing hints at a
+  shared account (else it is refused); neither answer is preset. A refund shows its payment request as
+  a QR code and a link until it is paid or withdrawn, with the account to pay from; once paid, the
+  transaction and what differs; and anything else your account paid to that destination. Opening an
+  order asks no ledger node; "Check for the payment" does, for ten minutes.
 - The payment record is written to an order transaction under its own custom field alone. The
   transaction's other custom fields were written back with it before, as they had been loaded a
   moment earlier, and a change made in between was lost.

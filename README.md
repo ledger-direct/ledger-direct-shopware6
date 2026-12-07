@@ -366,9 +366,11 @@ copy with the installed package.
 
 The administration takes one module from the same package, the QR code of a refund's payment
 request (`src/Resources/app/administration/package.json`). After changing the tag there, run
-`npm install` in that directory and rebuild with Shopware's `bin/build-administration.sh`; commit
-`src/Resources/public/administration/`. The build is also needed after any change to the
-administration's sources or snippets: unit tests compare the built script with them.
+`npm install` in that directory and rebuild with `bin/build-administration.sh` of Shopware 6.7 or
+later; commit `src/Resources/public/administration/`. Shopware 6.7 loads the Vite build in `.vite/`
+and `assets/` there; a build on 6.6 writes `js/` instead, which 6.7 does not load. The build is also
+needed after any change to the administration's sources or snippets. Unit tests check selected parts
+of the built script against them (component names, routes, some texts), not all of it.
 
 Without JavaScript the page still works: the amount, address and tag are server-rendered, the QR
 code is drawn on the server from the same payment request, and the "Check payment now" button is a

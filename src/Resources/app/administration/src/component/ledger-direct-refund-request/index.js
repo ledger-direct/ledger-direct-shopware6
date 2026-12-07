@@ -20,8 +20,14 @@ const WATCH_FOR = 600000;
  * - **The request to sign is shown only while the refund awaits execution.**
  *   The moment an answer says executed or cancelled, the QR code and the
  *   link are gone: a request that was paid or withdrawn must not be scanned.
- * - **An answer that comes late changes nothing.** Only the newest request
- *   writes, and none writes after the tile is gone.
+ * - **No answer takes a refund back.** Of what the list handed in and what
+ *   the requests answered, the refund with the highest version is shown,
+ *   whichever request answered first. The core raises the version with
+ *   every change and never lets a paid or withdrawn refund await execution
+ *   again, so an answer that closed the refund is never lost to one read
+ *   before it. What only a request says (how a look went, a withdrawal's
+ *   outcome, a refusal) is taken from the newest request alone, and
+ *   nothing is taken after the tile is gone.
  */
 Component.register('ledger-direct-refund-request', {
     template,
@@ -77,6 +83,8 @@ Component.register('ledger-direct-refund-request', {
             refusal: null,
             /** Which field was copied last, for the button's label. */
             copied: null,
+            /** Copying the link failed: it is shown as text to select. */
+            linkAsText: false,
         };
     },
 
@@ -233,15 +241,16 @@ Component.register('ledger-direct-refund-request', {
         },
 
         /**
-         * Asks and takes the answer. Null when nothing was taken: the request failed, was
-         * refused, or was not the newest any more.
+         * Asks, and takes the refund the answer shows if it is newer than the one shown, from
+         * whichever request it comes. Answers the rest of the answer (how a look went, a
+         * withdrawal's outcome) only to the newest request; null when that was not taken: the
+         * request failed, was refused, or was not the newest any more.
          *
          * @param {boolean} busy the request is one the user waits for
          */
         async ask(request, busy = false) {
             this.latestRequest += 1;
             const mine = this.latestRequest;
-            const before = this.refund.status;
 
             this.failed = false;
             this.isBusy = this.isBusy || busy;
@@ -249,21 +258,13 @@ Component.register('ledger-direct-refund-request', {
             try {
                 const answer = await request();
 
-                if (this.gone || mine !== this.latestRequest) {
+                if (this.gone) {
                     return null;
                 }
 
-                this.answered = { refund: answer.refund, paymentUri: answer.paymentUri };
+                this.take(answer);
 
-                if (answer.refund.status !== 'awaiting_execution') {
-                    this.stopWatching();
-                }
-
-                if (answer.refund.status !== before || answer.refund.version !== this.request.refund.version) {
-                    this.$emit('changed');
-                }
-
-                return answer;
+                return mine === this.latestRequest ? answer : null;
             } catch (error) {
                 if (this.gone || mine !== this.latestRequest) {
                     return null;
@@ -280,13 +281,37 @@ Component.register('ledger-direct-refund-request', {
             }
         },
 
+        /**
+         * The refund an answer shows, if its version is higher than the one shown. An answer
+         * with a lower version was read before what is shown and changes nothing, not even the
+         * watch; one that closes the refund stops it. The list is told when it shows an older
+         * refund than this answer.
+         */
+        take(answer) {
+            const { version } = answer.refund;
+
+            if (version > this.refund.version) {
+                this.answered = { refund: answer.refund, paymentUri: answer.paymentUri };
+            }
+
+            if (!this.isAwaiting) {
+                this.stopWatching();
+            }
+
+            if (version >= this.refund.version && version > this.request.refund.version) {
+                this.$emit('changed');
+            }
+        },
+
         async copy(field, text) {
             try {
                 await navigator.clipboard.writeText(String(text));
                 this.copied = field;
             } catch {
-                // No clipboard here (an insecure origin, a refused permission): the value stands next to the button.
+                // No clipboard here (an insecure origin, a refused permission). Destination, tag
+                // and amount stand next to their buttons; the link is shown as text to select.
                 this.copied = null;
+                this.linkAsText = this.linkAsText || field === 'link';
             }
         },
 
