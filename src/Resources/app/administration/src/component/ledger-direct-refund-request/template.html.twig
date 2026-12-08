@@ -20,15 +20,23 @@
     {% block ledger_direct_refund_request_open %}
     <template v-if="paymentUri">
         <mt-banner
-            v-if="refund.destination.origin === 'stated'"
+            v-if="entered"
             class="ledger-direct-refund-request__stated"
             variant="attention"
             :closable="false"
         >
-            {{ $tc('ledger-direct.refund.request.destinationEntered', 0, { user: refund.created_by, date: dateFilter(refund.created_at * 1000, { hour: '2-digit', minute: '2-digit' }) }) }}
-            <template v-if="refund.destination.tag === null">
-                {{ $tc('ledger-direct.refund.request.withoutTagConfirmed') }}
-            </template>
+            <p>{{ $tc('ledger-direct.refund.request.destinationEntered', 0, { user: refund.created_by, date: dateFilter(refund.created_at * 1000, { hour: '2-digit', minute: '2-digit' }) }) }}</p>
+            <p>
+                <code>{{ refund.destination.account }}</code>
+                ·
+                {{ $tc('ledger-direct.refund.request.destinationTag') }}:
+                <code v-if="!entered.withoutTag">{{ refund.destination.tag }}</code>
+                <strong v-else>{{ $tc('ledger-direct.refund.request.noTag') }}</strong>
+            </p>
+            <p v-if="entered.otherThanSender">{{ $tc('ledger-direct.refund.request.enteredOtherThanSender') }}</p>
+            <p v-if="entered.vouched">
+                {{ $tc('ledger-direct.refund.request.withoutTagConfirmed', 0, { user: refund.created_by, date: dateFilter(refund.created_at * 1000, { hour: '2-digit', minute: '2-digit' }) }) }}
+            </p>
         </mt-banner>
 
         <p class="ledger-direct-refund-request__how">{{ $tc('ledger-direct.refund.request.how') }}</p>

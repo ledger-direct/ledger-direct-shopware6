@@ -46,6 +46,7 @@
 - Unter Shopware 6.6 setzen eine Teilzahlung und ihr Rest den Zahlungsstatus der Bestellung; ohne JavaScript prüft die Zahlungsseite, indem sie sich neu lädt (GET), und zeigt die verbleibende Zeit in Minuten und Sekunden.
 - Der Teil in der Administration lädt auch unter Shopware 6.6: Neben dem Build für 6.7 liegt einer für 6.6.
 - Der QR-Code der Zahlungsseite wird auch auf dem Server gezeichnet und erscheint ohne JavaScript; neue Abhängigkeit `bacon/bacon-qr-code`.
+- Als Vorbereitung für Erstattungen zahlt „Zurückzahlen“ auch an eine Adresse zurück, die der Kunde genannt hat, mit zweimal eingegebenem Destination Tag; die Erstattung zeigt, wer das Ziel wann eingetragen hat.
 
 # 1.12.1
 - Shop zum Ausprobieren (`dev/try`): RLUSD und USDC werden einzeln eingeschaltet. Solange ein

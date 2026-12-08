@@ -3,11 +3,11 @@
   "entryPoints": {
     "ledger-direct": {
       "css": [
-        "/bundles/ledgerdirect/administration/assets/ledger-direct-SZJFtdKw.css"
+        "/bundles/ledgerdirect/administration/assets/ledger-direct-Cm_McHFt.css"
       ],
       "dynamic": [],
       "js": [
-        "/bundles/ledgerdirect/administration/assets/ledger-direct-CwZtrJfp.js"
+        "/bundles/ledgerdirect/administration/assets/ledger-direct-B0_v93_F.js"
       ],
       "legacy": false,
       "preload": []

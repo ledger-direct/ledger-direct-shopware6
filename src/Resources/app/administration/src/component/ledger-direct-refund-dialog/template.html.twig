@@ -66,6 +66,65 @@
         </label>
     </fieldset>
 
+    {% block ledger_direct_refund_dialog_destination %}
+    <fieldset class="ledger-direct-refund-dialog__group ledger-direct-refund-dialog__destination">
+        <legend>{{ $tc('ledger-direct.refund.dialog.destination') }}</legend>
+
+        <label class="ledger-direct-refund-dialog__option">
+            <input v-model="destinationMode" type="radio" name="ledger-direct-refund-destination" value="sender" @change="changed">
+            {{ $tc('ledger-direct.refund.dialog.toSender') }}
+            <code>{{ payment.sender }}</code>
+        </label>
+
+        <label class="ledger-direct-refund-dialog__option">
+            <input v-model="destinationMode" type="radio" name="ledger-direct-refund-destination" value="stated" @change="changed">
+            {{ $tc('ledger-direct.refund.dialog.toNamed') }}
+        </label>
+
+        <div v-if="destinationMode === 'stated'" class="ledger-direct-refund-dialog__named">
+            <p class="ledger-direct-refund-dialog__note">{{ $tc('ledger-direct.refund.dialog.namedHint') }}</p>
+
+            <label class="ledger-direct-refund-dialog__field">
+                {{ $tc('ledger-direct.refund.dialog.namedAddress') }}
+                <input
+                    v-model="destination"
+                    class="ledger-direct-refund-dialog__text ledger-direct-refund-dialog__address"
+                    type="text"
+                    autocomplete="off"
+                    spellcheck="false"
+                    @input="changed"
+                >
+            </label>
+
+            <label class="ledger-direct-refund-dialog__field">
+                {{ $tc('ledger-direct.refund.dialog.namedTag') }}
+                <input
+                    v-model="destinationTag"
+                    class="ledger-direct-refund-dialog__text"
+                    type="text"
+                    inputmode="numeric"
+                    autocomplete="off"
+                    spellcheck="false"
+                    @input="changed"
+                >
+            </label>
+
+            <label class="ledger-direct-refund-dialog__field">
+                {{ $tc('ledger-direct.refund.dialog.namedTagRepeat') }}
+                <input
+                    v-model="destinationTagRepeat"
+                    class="ledger-direct-refund-dialog__text"
+                    type="text"
+                    inputmode="numeric"
+                    autocomplete="off"
+                    spellcheck="false"
+                    @input="changed"
+                >
+            </label>
+        </div>
+    </fieldset>
+    {% endblock %}
+
     <label class="ledger-direct-refund-dialog__group ledger-direct-refund-dialog__reason">
         {{ $tc('ledger-direct.refund.dialog.reason') }}
         <textarea v-model="reason" rows="2" maxlength="500" @input="changed"></textarea>
@@ -82,7 +141,7 @@
                 <dd><strong>{{ preview.amount.value }} {{ payment.amount.asset }}</strong></dd>
             </template>
 
-            <template v-if="preview.destination">
+            <template v-if="preview.destination && !checkedStated">
                 <dt>{{ $tc('ledger-direct.refund.request.destination') }}</dt>
                 <dd><code>{{ preview.destination }}</code></dd>
 
@@ -101,6 +160,21 @@
                 <dd><code>{{ preview.paying_account }}</code></dd>
             </template>
         </dl>
+
+        {% block ledger_direct_refund_dialog_named_destination %}
+        <div v-if="showCompare" class="ledger-direct-refund-dialog__compare">
+            <p class="ledger-direct-refund-dialog__compare-title">{{ $tc('ledger-direct.refund.dialog.compareTitle') }}</p>
+            <dl class="ledger-direct-refund-dialog__fields">
+                <dt>{{ $tc('ledger-direct.refund.request.destination') }}</dt>
+                <dd><code class="ledger-direct-refund-dialog__large">{{ statedDestination.account }}</code></dd>
+
+                <dt>{{ $tc('ledger-direct.refund.request.destinationTag') }}</dt>
+                <dd v-if="statedDestination.tag !== null"><code class="ledger-direct-refund-dialog__large">{{ statedDestination.tag }}</code></dd>
+                <dd v-else><strong>{{ $tc('ledger-direct.refund.request.noTag') }}</strong></dd>
+            </dl>
+            <p class="ledger-direct-refund-dialog__note">{{ $tc('ledger-direct.refund.dialog.compareNote') }}</p>
+        </div>
+        {% endblock %}
 
         <mt-banner
             v-for="notice in blocking"
@@ -123,8 +197,8 @@
         </mt-banner>
 
         <fieldset v-if="asksForChoice" class="ledger-direct-refund-dialog__group ledger-direct-refund-dialog__choice">
-            <legend>{{ $tc('ledger-direct.refund.dialog.choiceQuestion') }}</legend>
-            <p class="ledger-direct-refund-dialog__note">{{ $tc('ledger-direct.refund.dialog.choiceWhy') }}</p>
+            <legend>{{ $tc(choiceTexts.question) }}</legend>
+            <p class="ledger-direct-refund-dialog__note">{{ $tc(choiceTexts.why) }}</p>
 
             <label class="ledger-direct-refund-dialog__option">
                 <input
@@ -135,7 +209,7 @@
                     :disabled="isChecking || isCreating"
                     @change="choose('confirmed')"
                 >
-                {{ $tc('ledger-direct.refund.dialog.choiceConfirmed') }}
+                {{ $tc(choiceTexts.confirmed) }}
             </label>
 
             <label class="ledger-direct-refund-dialog__option">
@@ -149,11 +223,19 @@
                 >
                 {{ $tc('ledger-direct.refund.dialog.choiceUnknown') }}
             </label>
-
-            <mt-banner v-if="choice === 'unknown'" variant="info" :closable="false">
-                {{ $tc('ledger-direct.refund.dialog.askTheCustomer') }}
-            </mt-banner>
         </fieldset>
+
+        {% block ledger_direct_refund_dialog_way_out %}
+        <mt-banner v-if="wayOut" class="ledger-direct-refund-dialog__way-out" variant="info" :closable="false">
+            <template v-if="choice === 'unknown'">{{ $tc('ledger-direct.refund.dialog.nothingCreated') }}</template>
+            {{ $tc('ledger-direct.refund.dialog.' + wayOut.key, 0, wayOut.values) }}
+            <div v-if="wayOut.toStated" class="ledger-direct-refund-dialog__way-out-action">
+                <mt-button size="small" variant="secondary" :disabled="isChecking || isCreating" @click="nameADestination">
+                    {{ $tc('ledger-direct.refund.dialog.nameADestination') }}
+                </mt-button>
+            </div>
+        </mt-banner>
+        {% endblock %}
     </section>
 
     <mt-banner v-if="failed" variant="critical" :closable="false">
