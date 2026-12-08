@@ -110,6 +110,7 @@
                             :key="request.refund.id"
                             :request="request"
                             :explorer-base="transaction.explorerBase || ''"
+                            :sender="payment.sender || ''"
                             :can-edit="canRefund"
                             :watch-from-start="request.refund.id === justCreated"
                             @changed="onRefundChanged"

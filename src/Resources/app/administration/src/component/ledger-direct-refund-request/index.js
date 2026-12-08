@@ -55,6 +55,12 @@ Component.register('ledger-direct-refund-request', {
             required: false,
             default: false,
         },
+        /** The account the refunded payment came from; '' where it is not known. */
+        sender: {
+            type: String,
+            required: false,
+            default: '',
+        },
         /** The refund was created a moment ago on this page: somebody is about to pay it. */
         watchFromStart: {
             type: Boolean,
@@ -127,6 +133,25 @@ Component.register('ledger-direct-refund-request', {
         /** What the paying account did that concerns this refund and did not execute it. */
         accountFindings() {
             return this.refund.findings.filter((finding) => finding.code !== 'payment_after_refund');
+        },
+
+        /**
+         * A destination somebody entered by hand rests on that person, and the tile says so above
+         * the code: who and when, whether it is the account the payment came from, and who vouched
+         * for it where it has no tag. Null for a refund to the sender.
+         */
+        entered() {
+            const { destination } = this.refund;
+
+            if (destination.origin !== 'stated') {
+                return null;
+            }
+
+            return {
+                otherThanSender: this.sender !== '' && destination.account !== this.sender,
+                withoutTag: destination.tag === null,
+                vouched: destination.attestation === 'own_wallet',
+            };
         },
 
         statusVariant() {

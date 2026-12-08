@@ -12,16 +12,24 @@ const { Component } = Shopware;
  * The rules are the core's and are not repeated here. What this dialog sees
  * to itself:
  *
- * - **What is typed leaves as it was typed.** An amount is text until the
- *   core reads it: nothing is parsed, rounded or converted in the browser,
- *   and "10,5" reaches the server as "10,5", which says what is wrong with it.
+ * - **What is typed leaves as it was typed.** An amount, an address and a
+ *   tag are text until the core reads them: nothing is parsed, rounded,
+ *   trimmed or compared in the browser, and "10,5" reaches the server as
+ *   "10,5", which says what is wrong with it.
  * - **What is created is what was checked.** "Check" asks for a preview of
  *   exactly the body that "Create" then sends, kept as it was sent. Every
  *   change to the form throws the preview away, and the choice with it.
- * - **Nothing is chosen for the merchant.** Where the core asks whether the
- *   customer paid from a wallet of their own, the two answers are offered
- *   and neither is set. "I don't know" creates nothing: then the customer
- *   has to be asked for an address and a destination tag.
+ * - **Nothing is chosen for the merchant.** Neither destination is set: the
+ *   account the payment came from, or an address the customer named. Where
+ *   the core asks whether a destination without a tag is the customer's own
+ *   wallet, the two answers are offered and neither is set. "I don't know"
+ *   creates nothing, and the dialog says what to ask the customer for.
+ * - **A named destination comes from the customer, whole.** Address and tag
+ *   are typed as the customer named them, the tag twice; nothing is filled
+ *   in from the payment, neither its sender nor its source tag. The server
+ *   compares the two tags, and the address and tag it read are shown before
+ *   anything is created. The account the payment came from leaves without
+ *   an address and without a tag, whatever the fields still hold.
  * - **An answer that comes late changes nothing.** Only the newest request
  *   writes, and none writes after the dialog is closed.
  * - **A creation is the card's to follow.** The card is handed it the
@@ -44,7 +52,7 @@ Component.register('ledger-direct-refund-dialog', {
             type: String,
             required: true,
         },
-        /** A row of the received payments: its hash, what it delivered, and under `refunds` what can still go back. */
+        /** A row of the received payments: its hash, sender, what it delivered, and under `refunds` what can still go back. */
         payment: {
             type: Object,
             required: true,
@@ -68,6 +76,12 @@ Component.register('ledger-direct-refund-dialog', {
             amount: '',
             fiatAmount: '',
             reason: '',
+            /** sender (the account the payment came from) or stated (an address the customer named); null until chosen. */
+            destinationMode: null,
+            /** What the customer named, as the merchant typed it: the address, its tag, and the tag again. */
+            destination: '',
+            destinationTag: '',
+            destinationTagRepeat: '',
             /** confirmed or unknown; null until the merchant chose. */
             choice: null,
             /** { body, preview }: what was asked and what the server answered; null while nothing is checked. */
@@ -100,7 +114,12 @@ Component.register('ledger-direct-refund-dialog', {
         },
 
         canCheck() {
-            if (this.isChecking || this.isCreating || !this.purpose || !this.amountMode) {
+            if (this.isChecking || this.isCreating || !this.purpose || !this.amountMode || !this.destinationMode) {
+                return false;
+            }
+
+            // Without an address the server would pay the sender back: a named destination needs one.
+            if (this.destinationMode === 'stated' && this.destination.trim() === '') {
                 return false;
             }
 
@@ -115,16 +134,46 @@ Component.register('ledger-direct-refund-dialog', {
             return this.checked ? this.checked.preview : null;
         },
 
-        /** The server asks for the merchant's word, or has it: the choice is shown with what was chosen. */
+        /** The checked request named a destination of the customer's: the texts speak of that address, not of the sender. */
+        checkedStated() {
+            return this.checked !== null && this.checked.body.destination !== null;
+        },
+
+        /** A tag was typed for the checked request. Then the question for a destination without one is not asked. */
+        checkedTagTyped() {
+            if (!this.checkedStated) {
+                return false;
+            }
+
+            const { destinationTag, destinationTagRepeat } = this.checked.body;
+
+            return destinationTag.trim() !== '' || destinationTagRepeat.trim() !== '';
+        },
+
+        /**
+         * The server asks for the merchant's word, or has it: the choice is shown with what was
+         * chosen. Not where a tag was typed: one the server could not read is a mistake to correct,
+         * not a destination without a tag.
+         */
         asksForChoice() {
             return this.checked !== null
+                && !this.checkedTagTyped
                 && (this.checked.preview.needs_own_wallet_confirmation === true || this.checked.body.ownWalletConfirmed === true);
         },
 
-        /** What stands in the refund's way. The missing confirmation is not listed: the choice below asks for it. */
+        /**
+         * What stands in the refund's way. The missing confirmation is not listed where the choice
+         * below asks for it, nor next to a tag that could not be read, which is the reason to fix.
+         */
         blocking() {
-            return this.preview === null ? [] : this.preview.notices.filter(
-                (notice) => notice.blocks && !(notice.code === 'confirmation_required' && this.preview.needs_own_wallet_confirmation)
+            if (this.preview === null) {
+                return [];
+            }
+
+            const tagInvalid = this.preview.notices.some((notice) => notice.code === 'tag_invalid');
+
+            return this.preview.notices.filter(
+                (notice) => notice.blocks && !(notice.code === 'confirmation_required' && (this.asksForChoice || tagInvalid))
             );
         },
 
@@ -132,8 +181,79 @@ Component.register('ledger-direct-refund-dialog', {
             return this.preview === null ? [] : this.preview.notices.filter((notice) => !notice.blocks);
         },
 
+        /**
+         * The destination the server read from what the customer named. Null where it read none,
+         * and where a tag was typed and it read no tag: that is a tag to correct, not "no tag".
+         */
+        statedDestination() {
+            if (!this.checkedStated || !this.preview.destination || this.preview.destination_origin !== 'stated') {
+                return null;
+            }
+
+            if (this.checkedTagTyped && this.preview.destination_tag === null) {
+                return null;
+            }
+
+            return { account: this.preview.destination, tag: this.preview.destination_tag };
+        },
+
+        /** Address and tag are shown large, to compare with the customer's message, where nothing else stands in the way. */
+        showCompare() {
+            return this.statedDestination !== null && this.blocking.length === 0;
+        },
+
+        /**
+         * What to ask the customer for when the destination cannot be used as it is: a snippet key
+         * with its values, and whether a named address is the way. Null when nothing is refused
+         * that asking would mend.
+         */
+        wayOut() {
+            if (this.checked === null) {
+                return null;
+            }
+
+            const shared = this.blocking.find((notice) => notice.code === 'sender_may_be_shared');
+
+            if (shared && this.checkedStated) {
+                const sourceTag = (shared.context && shared.context.source_tag) || '';
+
+                return { key: sourceTag === '' ? 'wayOutNamedSender' : 'wayOutNamedSenderSourceTag', values: { sourceTag }, toStated: false };
+            }
+
+            if (shared || (this.choice === 'unknown' && !this.checkedStated)) {
+                return { key: 'wayOutSender', values: {}, toStated: true };
+            }
+
+            if (this.checkedStated && (this.choice === 'unknown' || this.blocking.some((notice) => notice.code === 'tag_required'))) {
+                return { key: 'wayOutNamedTag', values: {}, toStated: false };
+            }
+
+            return null;
+        },
+
+        /** The question for a destination without a tag, about the sender or about the address the customer named. */
+        choiceTexts() {
+            const named = this.checkedStated ? 'Named' : '';
+
+            return {
+                question: `ledger-direct.refund.dialog.choiceQuestion${named}`,
+                why: `ledger-direct.refund.dialog.choiceWhy${named}`,
+                confirmed: `ledger-direct.refund.dialog.choiceConfirmed${named}`,
+            };
+        },
+
+        /**
+         * The server allowed exactly what was checked. A request that named a destination is
+         * created only where the server read it as one: an address it took for none would pay the
+         * sender back, which is not what the merchant compared.
+         */
         canCreate() {
-            return this.checked !== null && this.checked.preview.allowed === true && !this.isCreating && !this.isChecking;
+            if (this.checked === null || this.checked.preview.allowed !== true || this.isCreating || this.isChecking) {
+                return false;
+            }
+
+            // A named destination is created only as it was shown to compare.
+            return !this.checkedStated || this.showCompare;
         },
     },
 
@@ -167,11 +287,20 @@ Component.register('ledger-direct-refund-dialog', {
             this.changed();
         },
 
+        /** The way out of a refusal: an address the customer names. Its fields are left as they were, nothing is filled in. */
+        nameADestination() {
+            this.destinationMode = 'stated';
+            this.changed();
+        },
+
         /**
          * The request as the routes take it: text as typed, a yes or no as a boolean, and
          * nothing the shop knows itself (the order's value, the user, the payment record).
+         * Address and tags go only with a destination the customer named.
          */
         body(ownWalletConfirmed) {
+            const stated = this.destinationMode === 'stated';
+
             return Object.freeze({
                 orderTransactionId: this.orderTransactionId,
                 sourceHash: this.payment.hash,
@@ -179,6 +308,9 @@ Component.register('ledger-direct-refund-dialog', {
                 amount: this.amountMode === 'token' ? this.amount : null,
                 fiatAmount: this.amountMode === 'fiat' ? this.fiatAmount : null,
                 everything: this.amountMode === 'everything',
+                destination: stated ? this.destination : null,
+                destinationTag: stated ? this.destinationTag : null,
+                destinationTagRepeat: stated ? this.destinationTagRepeat : null,
                 ownWalletConfirmed: ownWalletConfirmed === true,
                 reason: this.reason.trim() === '' ? null : this.reason,
             });
@@ -191,7 +323,7 @@ Component.register('ledger-direct-refund-dialog', {
             return this.ask(false);
         },
 
-        /** The merchant answers whether the customer paid from a wallet of their own. */
+        /** The merchant answers whether the destination without a tag is the customer's own wallet. */
         choose(choice) {
             this.choice = choice;
 

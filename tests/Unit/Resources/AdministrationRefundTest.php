@@ -14,7 +14,9 @@ use PHPUnit\Framework\TestCase;
  * What the two do is their own code, run on plain Node by
  * administration-refund.mjs: what leaves the browser when an amount is typed,
  * that what is created is what was checked, that neither answer to "did the
- * customer pay from a wallet of their own?" is set for the merchant, that
+ * customer pay from a wallet of their own?" is set for the merchant, that a
+ * destination the customer named leaves as it was typed and is shown as the
+ * server read it before it is created, that
  * opening an order asks no node, that the request to sign is gone the moment
  * a refund is closed, and that no answer, whatever its order, takes a closed
  * refund back.
@@ -52,7 +54,8 @@ class AdministrationRefundTest extends TestCase
         $this->assertStringContainsString('ok      dialog: what was typed leaves as text, as it was typed', $report, 'the run did not reach the dialog');
         $this->assertStringContainsString('ok      tile: opening the order asks no node', $report, 'the run did not reach the tile');
         $this->assertStringNotContainsString('FAILED', $report);
-        $this->assertGreaterThanOrEqual(61, substr_count($report, "\nok      ") + 1, 'cases have gone missing');
+        $this->assertStringContainsString('ok      dialog: a named address and its tag leave as typed, the tag twice', $report, 'the run did not reach the named destination');
+        $this->assertGreaterThanOrEqual(77, substr_count($report, "\nok      ") + 1, 'cases have gone missing');
     }
 
     /**
@@ -220,6 +223,78 @@ class AdministrationRefundTest extends TestCase
         $index = (string) file_get_contents(self::SOURCES . '/component/ledger-direct-refund-dialog/index.js');
         $this->assertStringContainsString("choice: null,", $index);
         $this->assertStringContainsString("amountMode: null,", $index);
+    }
+
+    /**
+     * A destination the customer named is typed into three text fields, the
+     * tag twice, and nothing fills them: no bound value, no placeholder taken
+     * from the payment. Every keystroke in them, and every change of the
+     * destination, throws the preview away. Neither destination is chosen
+     * for the merchant.
+     */
+    public function testANamedDestinationIsTypedAndNothingFillsItIn(): void
+    {
+        $dialog = (string) file_get_contents(self::SOURCES . '/component/ledger-direct-refund-dialog/template.html.twig');
+        $named = self::block($dialog, 'ledger_direct_refund_dialog_destination');
+
+        $this->assertSame(3, preg_match_all('/<input\b[^>]*v-model="(destination|destinationTag|destinationTagRepeat)"[^>]*>/s', $named, $fields, \PREG_SET_ORDER));
+        $this->assertSame(['destination', 'destinationTag', 'destinationTagRepeat'], array_column($fields, 1));
+
+        foreach ($fields as [$field, $model]) {
+            $this->assertStringContainsString('type="text"', $field, $model);
+            $this->assertStringContainsString('@input="changed"', $field, $model);
+            $this->assertDoesNotMatchRegularExpression('/\s(:value|value|:placeholder|placeholder)=/', $field, "{$model} is filled in or suggested");
+        }
+
+        $this->assertSame(2, preg_match_all('/<input\b[^>]*name="ledger-direct-refund-destination"[^>]*>/s', $named, $modes));
+        foreach ($modes[0] as $mode) {
+            $this->assertStringContainsString('v-model="destinationMode"', $mode);
+            $this->assertStringContainsString('@change="changed"', $mode);
+            $this->assertStringNotContainsString(':checked', $mode);
+        }
+
+        // What the server read of a named destination is shown in the block to compare, and only there.
+        $this->assertStringContainsString('<template v-if="preview.destination && !checkedStated">', $dialog);
+        $this->assertStringContainsString('<div v-if="showCompare" class="ledger-direct-refund-dialog__compare">', $dialog);
+
+        $index = (string) file_get_contents(self::SOURCES . '/component/ledger-direct-refund-dialog/index.js');
+        $this->assertStringContainsString('destinationMode: null,', $index);
+        foreach (["destination: '',", "destinationTag: '',", "destinationTagRepeat: '',"] as $empty) {
+            $this->assertStringContainsString($empty, $index);
+        }
+
+        foreach (self::LOCALES as $locale) {
+            $texts = self::snippets($locale)['ledger-direct']['refund']['dialog'];
+
+            foreach (['namedAddress', 'namedTag', 'namedTagRepeat'] as $label) {
+                $this->assertIsString($texts[$label] ?? null, "{$locale}: refund.dialog.{$label}");
+            }
+
+            $this->assertNotSame($texts['namedTag'], $texts['namedTagRepeat'], "{$locale}: the two tag fields are told apart");
+        }
+    }
+
+    /**
+     * A destination entered by hand is said in the tile above the code,
+     * while there is a request to sign: the card hands the tile the account
+     * the payment came from, so that the tile can say when it is another.
+     */
+    public function testWhoEnteredADestinationIsSaidAboveTheCode(): void
+    {
+        $tile = (string) file_get_contents(self::SOURCES . '/component/ledger-direct-refund-request/template.html.twig');
+        $open = self::block($tile, 'ledger_direct_refund_request_open');
+
+        $entered = strpos($open, 'v-if="entered"');
+        $code = strpos($open, '<div data-ld-qr ');
+        $this->assertNotFalse($entered, 'the tile says nothing about a destination entered by hand');
+        $this->assertNotFalse($code);
+        $this->assertLessThan($code, $entered, 'who entered the destination stands above the code');
+        foreach (['destinationEntered', 'enteredOtherThanSender', 'withoutTagConfirmed'] as $key) {
+            $this->assertStringContainsString("'ledger-direct.refund.request.{$key}'", $open, $key);
+        }
+
+        $card = (string) file_get_contents(self::SOURCES . '/component/ledger-direct-received-payments/template.html.twig');
+        $this->assertStringContainsString(':sender="payment.sender || \'\'"', $card);
     }
 
     /**

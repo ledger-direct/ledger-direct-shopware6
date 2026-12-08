@@ -40,6 +40,7 @@
 - On Shopware 6.6 a partial payment and the rest of one set the order's payment state; without JavaScript the payment page checks by reloading itself (GET) and shows the time left in minutes and seconds.
 - The administration part loads on Shopware 6.6 as well: a build for 6.6 ships next to the one for 6.7.
 - The payment page's QR code is drawn on the server as well and shows without JavaScript; new dependency `bacon/bacon-qr-code`.
+- In preparation for refunds, "Pay back" also goes to an address the customer named, with the destination tag typed twice; the refund says who entered it and when.
 
 # 1.12.1
 - Try shop (`dev/try`): RLUSD and USDC are switched on each by itself. While one issuer is not on the

@@ -39,6 +39,52 @@
         border-radius: 4px;
     }
 
+    &__named {
+        display: grid;
+        gap: 8px;
+        margin: 4px 0 0 24px;
+        max-width: 36em;
+    }
+
+    &__field {
+        display: grid;
+        gap: 4px;
+    }
+
+    &__field &__text {
+        width: 14em;
+    }
+
+    &__field &__address {
+        width: 100%;
+        font-family: var(--font-family-monospace, monospace);
+    }
+
+    &__compare {
+        margin: 0 0 16px;
+        padding: 12px 16px;
+        border: 1px solid var(--color-border-primary-default, #d1d9e0);
+        border-radius: 4px;
+
+        dl {
+            margin-bottom: 8px;
+        }
+    }
+
+    &__compare-title {
+        margin: 0 0 8px;
+        font-weight: 600;
+    }
+
+    &__large {
+        font-size: 1.25em;
+        letter-spacing: 0.04em;
+    }
+
+    &__way-out-action {
+        margin-top: 8px;
+    }
+
     &__reason textarea {
         display: block;
         width: 100%;

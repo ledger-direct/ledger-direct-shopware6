@@ -19,6 +19,15 @@
 
     &__stated {
         margin-top: 12px;
+
+        p {
+            margin: 0 0 4px;
+            overflow-wrap: anywhere;
+        }
+
+        p:last-child {
+            margin-bottom: 0;
+        }
     }
 
     &__link {

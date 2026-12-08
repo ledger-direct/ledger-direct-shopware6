@@ -203,7 +203,7 @@ const URI = 'https://xrpl.to/pay?to=rSender&amount=10';
 function tile(request = { refund: refund(), paymentUri: URI }, props = {}) {
     const refunds = service(['status', 'cancel', 'attach']);
     const drawn = [];
-    const mounted = mount(TILE, { request, explorerBase: '', canEdit: true, watchFromStart: false, ...props }, {
+    const mounted = mount(TILE, { request, explorerBase: '', sender: '', canEdit: true, watchFromStart: false, ...props }, {
         ledgerDirectRefundService: refunds,
         ledgerDirectQrService: { render(root) { drawn.push(root.uri); } },
     });
@@ -472,6 +472,7 @@ const cases = {
 
     'dialog: no amount is chosen for the merchant, and nothing can be checked before one is': async () => {
         const { instance } = dialog();
+        instance.destinationMode = 'sender';
 
         assert.equal(instance.amountMode, null);
         assert.equal(instance.canCheck, false);
@@ -501,6 +502,9 @@ const cases = {
             amount: '10,5',
             fiatAmount: null,
             everything: false,
+            destination: null,
+            destinationTag: null,
+            destinationTagRepeat: null,
             ownWalletConfirmed: false,
             reason: null,
         });
@@ -800,6 +804,7 @@ const cases = {
     'dialog: a creation that fails after the form was changed frees the buttons again': async () => {
         const { instance, refunds } = dialog();
         instance.amountMode = 'everything';
+        instance.destinationMode = 'sender';
         instance.check();
         refunds.last().resolve({ preview: allowed() });
         await settled();
@@ -833,6 +838,376 @@ const cases = {
         assert.equal(instance.noticeText({ code: 'tag_invalid', context: { reason: 'a_new_reason' } }), 'ledger-direct.refund.notice.tag_invalid.default');
         assert.equal(instance.noticeText({ code: 'amount_invalid', context: {} }), 'ledger-direct.refund.notice.amount_invalid');
         assert.equal(instance.noticeText({ code: 'a_new_code' }), 'ledger-direct.refund.notice.unknown:a_new_code');
+    },
+
+    /* ---------- the dialog: a destination the customer named ---------- */
+
+    'dialog: no destination is chosen for the merchant, and a named one needs an address before anything can be checked': async () => {
+        const { instance } = dialog();
+        instance.amountMode = 'everything';
+
+        assert.equal(instance.destinationMode, null);
+        assert.equal(instance.canCheck, false, 'neither the sender nor a named address is set');
+
+        instance.destinationMode = 'sender';
+        assert.equal(instance.canCheck, true);
+
+        instance.destinationMode = 'stated';
+        assert.equal(instance.canCheck, false, 'without an address the server would pay the sender back');
+        instance.destination = '   ';
+        assert.equal(instance.canCheck, false);
+        instance.destination = 'rCustomer';
+        assert.equal(instance.canCheck, true, 'a tag is not required to check: the server says whether one is');
+    },
+
+    'dialog: nothing of the payment is filled in for a named destination': async () => {
+        const row = { ...payment(), sender: 'rSender' };
+        const { instance, refunds } = dialog(row);
+        instance.amountMode = 'everything';
+        instance.destinationMode = 'sender';
+        instance.check();
+        refunds.last().resolve({ preview: allowed({ source_tag: '12345' }) });
+        await settled();
+
+        instance.nameADestination();
+
+        assert.equal(instance.destinationMode, 'stated');
+        assert.deepEqual([instance.destination, instance.destinationTag, instance.destinationTagRepeat], ['', '', ''], 'neither the sender nor the source tag');
+        assert.equal(instance.checked, null, 'the preview for the sender is gone');
+        assert.equal(instance.canCreate, false);
+    },
+
+    'dialog: a named address and its tag leave as typed, the tag twice': async () => {
+        const { instance, refunds } = dialog();
+        instance.amountMode = 'everything';
+        instance.destinationMode = 'stated';
+        instance.destination = ' rCustomer ';
+        instance.destinationTag = ' 0042';
+        instance.destinationTagRepeat = '42 ';
+        instance.check();
+
+        const [body] = refunds.calls[0].args;
+        assert.deepEqual(
+            [body.destination, body.destinationTag, body.destinationTagRepeat],
+            [' rCustomer ', ' 0042', '42 '],
+            'not trimmed, not parsed, not compared: the server does that'
+        );
+        assert.equal(body.ownWalletConfirmed, false);
+    },
+
+    'dialog: the account the payment came from leaves without an address and a tag, whatever the fields hold': async () => {
+        const { instance, refunds } = dialog();
+        instance.amountMode = 'everything';
+        instance.destinationMode = 'stated';
+        instance.destination = 'rCustomer';
+        instance.destinationTag = '42';
+        instance.destinationTagRepeat = '42';
+        instance.destinationMode = 'sender';
+        instance.changed();
+        instance.check();
+
+        const [body] = refunds.calls[0].args;
+        assert.deepEqual([body.destination, body.destinationTag, body.destinationTagRepeat], [null, null, null]);
+    },
+
+    'dialog: the named destination is shown as the server read it, and the very body that was checked is created': async () => {
+        const { instance, refunds } = dialog();
+        instance.amountMode = 'everything';
+        instance.destinationMode = 'stated';
+        instance.destination = 'rCustomer';
+        instance.destinationTag = '0042';
+        instance.destinationTagRepeat = '0042';
+        assert.equal(instance.statedDestination, null, 'nothing to compare before the server answered');
+        instance.check();
+        const [checkedBody] = refunds.calls[0].args;
+        refunds.last().resolve({ preview: allowed({
+            destination: 'rCustomer',
+            destination_tag: '42',
+            destination_origin: 'stated',
+            notices: [{ code: 'check_tag_in_wallet', blocks: false, context: { destination: 'rCustomer' } }],
+        }) });
+        await settled();
+
+        assert.deepEqual(instance.statedDestination, { account: 'rCustomer', tag: '42' }, 'the tag as the server read it, not as it was typed');
+        assert.equal(instance.showCompare, true);
+        assert.equal(instance.asksForChoice, false);
+        assert.equal(instance.wayOut, null);
+        assert.equal(instance.canCreate, true);
+
+        instance.destinationTag = '0043';
+        instance.create();
+        assert.equal(refunds.calls[1].method, 'create');
+        assert.equal(refunds.calls[1].args[0], checkedBody, 'what was compared is what is created');
+        assert.equal(refunds.calls[1].args[0].destinationTag, '0042');
+    },
+
+    'dialog: a named destination the server did not read as one is not created': async () => {
+        const { instance, refunds } = dialog();
+        instance.amountMode = 'everything';
+        instance.destinationMode = 'stated';
+        instance.destination = 'rCustomer';
+        instance.destinationTag = '42';
+        instance.destinationTagRepeat = '42';
+        instance.check();
+        // An answer for the sender to a request that named an address: nothing to compare, nothing to create.
+        refunds.last().resolve({ preview: allowed({ destination: 'rSender', destination_tag: null, destination_origin: 'sender' }) });
+        await settled();
+
+        assert.equal(instance.statedDestination, null);
+        assert.equal(instance.canCreate, false);
+        instance.create();
+        assert.equal(refunds.calls.filter((call) => call.method === 'create').length, 0);
+    },
+
+    'dialog: a refused named destination is not offered to compare, and a typed tag is never shown as none': async () => {
+        const typedTag = dialog();
+        typedTag.instance.amountMode = 'everything';
+        typedTag.instance.destinationMode = 'stated';
+        typedTag.instance.destination = 'rCustomer';
+        typedTag.instance.destinationTag = '4711';
+        typedTag.instance.destinationTagRepeat = '4717';
+        typedTag.instance.check();
+        typedTag.refunds.last().resolve({ preview: allowed({
+            allowed: false,
+            destination: 'rCustomer',
+            destination_tag: null,
+            destination_origin: 'stated',
+            notices: [{ code: 'tag_invalid', blocks: true, context: { reason: 'repetition_differs' } }],
+        }) });
+        await settled();
+
+        assert.equal(typedTag.instance.statedDestination, null, 'the server read no tag where one was typed');
+        assert.equal(typedTag.instance.showCompare, false);
+
+        const shared = dialog();
+        shared.instance.amountMode = 'everything';
+        shared.instance.destinationMode = 'stated';
+        shared.instance.destination = 'rSender';
+        shared.instance.check();
+        shared.refunds.last().resolve({ preview: allowed({
+            allowed: false,
+            destination: 'rSender',
+            destination_origin: 'stated',
+            notices: [{ code: 'sender_may_be_shared', blocks: true, context: { sender: 'rSender', reason: 'source_tag', source_tag: '12345' } }],
+        }) });
+        await settled();
+
+        assert.deepEqual(shared.instance.statedDestination, { account: 'rSender', tag: null });
+        assert.equal(shared.instance.showCompare, false, 'nothing to compare for a refund that is refused');
+    },
+
+    'dialog: a named destination is created only as it was shown to compare': async () => {
+        const { instance, refunds } = dialog();
+        instance.amountMode = 'everything';
+        instance.destinationMode = 'stated';
+        instance.destination = 'rCustomer';
+        instance.destinationTag = '42';
+        instance.destinationTagRepeat = '42';
+        instance.check();
+        refunds.last().resolve({ preview: allowed({
+            allowed: true,
+            destination: 'rCustomer',
+            destination_tag: '42',
+            destination_origin: 'stated',
+            notices: [{ code: 'destination_is_issuer', blocks: true, context: {} }],
+        }) });
+        await settled();
+
+        assert.equal(instance.showCompare, false);
+        assert.equal(instance.canCreate, false, 'an answer that allows and blocks at once creates nothing');
+    },
+
+    'dialog: a change to a named destination throws the preview away': async () => {
+        const { instance, refunds } = dialog();
+        instance.amountMode = 'everything';
+        instance.destinationMode = 'stated';
+        instance.destination = 'rCustomer';
+        instance.destinationTag = '42';
+        instance.destinationTagRepeat = '42';
+        instance.check();
+        refunds.last().resolve({ preview: allowed({ destination: 'rCustomer', destination_tag: '42', destination_origin: 'stated' }) });
+        await settled();
+        assert.equal(instance.canCreate, true);
+
+        // The template calls changed() on every input of the three fields and on the choice of destination.
+        instance.destinationTagRepeat = '43';
+        instance.changed();
+
+        assert.equal(instance.checked, null);
+        assert.equal(instance.statedDestination, null);
+        assert.equal(instance.canCreate, false);
+    },
+
+    'dialog: a named address without a tag asks the merchant\'s word about that address, with neither answer set': async () => {
+        const { instance, refunds } = dialog();
+        instance.amountMode = 'everything';
+        instance.destinationMode = 'stated';
+        instance.destination = 'rCustomer';
+        instance.check();
+        refunds.last().resolve({ preview: allowed({
+            allowed: false,
+            destination: 'rCustomer',
+            destination_origin: 'stated',
+            needs_own_wallet_confirmation: true,
+            notices: [{ code: 'confirmation_required', blocks: true, context: { destination: 'rCustomer' } }],
+        }) });
+        await settled();
+
+        assert.equal(instance.asksForChoice, true);
+        assert.equal(instance.choice, null);
+        assert.equal(instance.canCreate, false);
+        assert.deepEqual(instance.blocking, []);
+        assert.deepEqual(instance.statedDestination, { account: 'rCustomer', tag: null }, '"no tag" is shown to compare as well');
+        assert.equal(instance.showCompare, true, 'while the merchant is asked, address and "no tag" are there to compare');
+        assert.deepEqual(instance.choiceTexts, {
+            question: 'ledger-direct.refund.dialog.choiceQuestionNamed',
+            why: 'ledger-direct.refund.dialog.choiceWhyNamed',
+            confirmed: 'ledger-direct.refund.dialog.choiceConfirmedNamed',
+        }, 'the question is about the address the customer named, not about where they paid from');
+
+        instance.choose('confirmed');
+        const [confirmedBody] = refunds.calls[1].args;
+        assert.deepEqual([confirmedBody.destination, confirmedBody.ownWalletConfirmed], ['rCustomer', true]);
+        refunds.last().resolve({ preview: allowed({ destination: 'rCustomer', destination_origin: 'stated' }) });
+        await settled();
+
+        assert.equal(instance.canCreate, true);
+        instance.create();
+        assert.equal(refunds.calls[2].args[0], confirmedBody);
+    },
+
+    'dialog: "I don\'t know" names what to ask the customer for: a tag for a named address, an address and a tag for the sender': async () => {
+        const named = dialog();
+        named.instance.amountMode = 'everything';
+        named.instance.destinationMode = 'stated';
+        named.instance.destination = 'rCustomer';
+        named.instance.check();
+        const unconfirmed = allowed({
+            allowed: false,
+            destination: 'rCustomer',
+            destination_origin: 'stated',
+            needs_own_wallet_confirmation: true,
+            notices: [{ code: 'confirmation_required', blocks: true, context: {} }],
+        });
+        named.refunds.last().resolve({ preview: unconfirmed });
+        await settled();
+        assert.equal(named.instance.wayOut, null, 'no way out before the merchant answered');
+        named.instance.choose('unknown');
+        named.refunds.last().resolve({ preview: unconfirmed });
+        await settled();
+
+        assert.deepEqual(named.instance.wayOut, { key: 'wayOutNamedTag', values: {}, toStated: false });
+        assert.equal(named.instance.canCreate, false);
+
+        const sender = dialog();
+        sender.instance.amountMode = 'everything';
+        sender.instance.destinationMode = 'sender';
+        sender.instance.check();
+        sender.refunds.last().resolve({ preview: needsWord() });
+        await settled();
+        sender.instance.choose('unknown');
+        sender.refunds.last().resolve({ preview: needsWord() });
+        await settled();
+
+        assert.deepEqual(sender.instance.wayOut, { key: 'wayOutSender', values: {}, toStated: true });
+        assert.equal(sender.instance.choiceTexts.question, 'ledger-direct.refund.dialog.choiceQuestion');
+        assert.equal(sender.refunds.calls.filter((call) => call.method === 'create').length + named.refunds.calls.filter((call) => call.method === 'create').length, 0);
+    },
+
+    'dialog: the sender named as the address without a tag stays refused, and the dialog says why and what to ask for': async () => {
+        for (const [context, key, values] of [
+            [{ sender: 'rSender', reason: 'source_tag', source_tag: '12345' }, 'wayOutNamedSenderSourceTag', { sourceTag: '12345' }],
+            [{ sender: 'rSender', reason: 'source_unreadable' }, 'wayOutNamedSender', { sourceTag: '' }],
+            [{ sender: 'rSender', reason: 'requires_tag' }, 'wayOutNamedSender', { sourceTag: '' }],
+        ]) {
+            const { instance, refunds } = dialog();
+            instance.amountMode = 'everything';
+            instance.destinationMode = 'stated';
+            instance.destination = 'rSender';
+            instance.check();
+            refunds.last().resolve({ preview: allowed({
+                allowed: false,
+                destination: 'rSender',
+                destination_origin: 'stated',
+                source_tag: context.source_tag ?? null,
+                notices: [{ code: 'sender_may_be_shared', blocks: true, context }],
+            }) });
+            // eslint-disable-next-line no-await-in-loop
+            await settled();
+
+            assert.deepEqual(instance.blocking.map((notice) => notice.code), ['sender_may_be_shared'], `${context.reason}: the core's reason is said`);
+            assert.equal(instance.asksForChoice, false, `${context.reason}: no word of the merchant opens it`);
+            assert.deepEqual(instance.wayOut, { key, values, toStated: false }, `${context.reason}: the ways out`);
+            assert.equal(instance.canCreate, false);
+        }
+    },
+
+    'dialog: the sender refused for a shared account points to a named destination': async () => {
+        const { instance, refunds } = dialog();
+        instance.amountMode = 'everything';
+        instance.destinationMode = 'sender';
+        instance.check();
+        refunds.last().resolve({ preview: allowed({
+            allowed: false,
+            source_tag: '12345',
+            notices: [{ code: 'sender_may_be_shared', blocks: true, context: { sender: 'rSender', reason: 'source_tag', source_tag: '12345' } }],
+        }) });
+        await settled();
+
+        assert.deepEqual(instance.wayOut, { key: 'wayOutSender', values: {}, toStated: true });
+        instance.nameADestination();
+        assert.equal(instance.destinationMode, 'stated');
+        assert.equal(instance.destinationTag, '', 'the source tag is not taken over');
+        assert.equal(instance.wayOut, null);
+    },
+
+    'dialog: an account that requires a tag names the tag as the way out': async () => {
+        const { instance, refunds } = dialog();
+        instance.amountMode = 'everything';
+        instance.destinationMode = 'stated';
+        instance.destination = 'rExchange';
+        instance.check();
+        refunds.last().resolve({ preview: allowed({
+            allowed: false,
+            destination: 'rExchange',
+            destination_origin: 'stated',
+            notices: [{ code: 'tag_required', blocks: true, context: { destination: 'rExchange' } }],
+        }) });
+        await settled();
+
+        assert.deepEqual(instance.blocking.map((notice) => notice.code), ['tag_required']);
+        assert.equal(instance.asksForChoice, false);
+        assert.deepEqual(instance.wayOut, { key: 'wayOutNamedTag', values: {}, toStated: false });
+        assert.equal(instance.canCreate, false);
+    },
+
+    'dialog: a typed tag the server could not read is to be corrected, and is not asked about as no tag': async () => {
+        for (const reason of ['repetition_differs', 'not_a_tag']) {
+            const { instance, refunds } = dialog();
+            instance.amountMode = 'everything';
+            instance.destinationMode = 'stated';
+            instance.destination = 'rCustomer';
+            instance.destinationTag = '42';
+            instance.destinationTagRepeat = reason === 'not_a_tag' ? '42' : '24';
+            instance.check();
+            // Without a tag it could read, the core asks for the confirmation as for no tag at all.
+            refunds.last().resolve({ preview: allowed({
+                allowed: false,
+                destination: 'rCustomer',
+                destination_origin: 'stated',
+                needs_own_wallet_confirmation: true,
+                notices: [
+                    { code: 'tag_invalid', blocks: true, context: { reason } },
+                    { code: 'confirmation_required', blocks: true, context: {} },
+                ],
+            }) });
+            // eslint-disable-next-line no-await-in-loop
+            await settled();
+
+            assert.equal(instance.asksForChoice, false, `${reason}: no question for a destination without a tag`);
+            assert.deepEqual(instance.blocking.map((notice) => notice.code), ['tag_invalid'], `${reason}: the tag is the reason`);
+            assert.equal(instance.canCreate, false);
+        }
     },
 
     /* ---------- the tile ---------- */
@@ -1216,6 +1591,30 @@ const cases = {
         const none = tile().instance;
         assert.deepEqual(none.paymentsAfter, []);
         assert.deepEqual(none.accountFindings, []);
+    },
+
+    'tile: a destination entered by hand says above the code who entered it, whether it is the sender\'s, and who vouched for no tag': async () => {
+        const named = (destination) => ({ refund: refund({ destination: { origin: 'stated', attestation: null, ...destination } }), paymentUri: URI });
+
+        assert.deepEqual(
+            tile(named({ account: 'rCustomer', tag: '42' }), { sender: 'rSender' }).instance.entered,
+            { otherThanSender: true, withoutTag: false, vouched: false }
+        );
+        assert.deepEqual(
+            tile(named({ account: 'rSender', tag: '42' }), { sender: 'rSender' }).instance.entered,
+            { otherThanSender: false, withoutTag: false, vouched: false },
+            'the sender named with a tag is the sender'
+        );
+        assert.deepEqual(
+            tile(named({ account: 'rCustomer', tag: null, attestation: 'own_wallet' }), { sender: 'rSender' }).instance.entered,
+            { otherThanSender: true, withoutTag: true, vouched: true }
+        );
+        assert.equal(
+            tile(named({ account: 'rCustomer', tag: '42' })).instance.entered.otherThanSender,
+            false,
+            'without the sender nothing is claimed about it'
+        );
+        assert.equal(tile().instance.entered, null, 'a refund to the sender was entered by nobody');
     },
 
     /* ---------- the payment card ---------- */
