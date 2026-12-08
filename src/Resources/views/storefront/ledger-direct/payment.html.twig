@@ -123,8 +123,10 @@
                             </p>
 
                             {% if hasExpiry %}
+                                {# Minutes and seconds (m:ss), as the script writes them into the same place every second; the sentence says minutes. #}
+                                {% set countdownSeconds = max(0, secondsLeft ?? 0) %}
                                 <div class="ld-timer" data-ld-timer data-ld-block="waiting" aria-live="off" {% if state != 'waiting' %}hidden{% endif %}>
-                                    {{ "LedgerDirect.paymentPage.quoteValidFor"|trans({"%countdown%": '<strong data-ld-countdown>' ~ (secondsLeft ?? 0) ~ '</strong>'})|raw }}
+                                    {{ "LedgerDirect.paymentPage.quoteValidFor"|trans({"%countdown%": '<strong data-ld-countdown>' ~ (countdownSeconds // 60) ~ ':' ~ ('%02d'|format(countdownSeconds % 60)) ~ '</strong>'})|raw }}
                                     <div class="ld-timer-bar" aria-hidden="true"><span data-ld-timer-bar style="width: 100%"></span></div>
                                 </div>
                             {% endif %}
@@ -248,8 +250,12 @@
                             <span data-ld-status-for="wrong_asset" {% if state != 'wrong_asset' %}hidden{% endif %}>{{ "LedgerDirect.paymentPage.statusWrongAsset"|trans }}</span>
                             <span data-ld-status-for="expired" {% if state != 'expired' %}hidden{% endif %}>{{ "LedgerDirect.paymentPage.statusExpired"|trans }}</span>
                         </div>
-                        {# The manual path, and the only one a browser without JavaScript has: a plain post back to this page. #}
-                        <form method="post" action="{{ pageUrl }}" data-ld-check-form>
+                        {#
+                            The manual path, and the only one a browser without JavaScript has: a reload of
+                            this page, which syncs through the same throttle as the poll. The script turns it
+                            into a poll. GET, so a repeated or bookmarked check does no more than a reload.
+                        #}
+                        <form method="get" action="{{ pageUrl }}" data-ld-check-form>
                             <input type="hidden" name="deepLinkCode" value="{{ deepLinkCode }}">
                             <input type="hidden" name="returnUrl" value="{{ returnUrl }}">
                             <input type="hidden" name="orderTransactionId" value="{{ orderTransactionId }}">

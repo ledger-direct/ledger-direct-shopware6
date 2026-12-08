@@ -381,6 +381,12 @@ services:
             - '@logger'
             # No payment sets a transaction to paid while a refund of the order's money holds it.
             - '@Hardcastle\LedgerDirect\Service\RefundFacade'
+            - '@Hardcastle\LedgerDirect\Service\TransactionStateMachine'
+
+    # To paid by the transition the state machine has; Shopware 6.6 and 6.7 name them differently.
+    Hardcastle\LedgerDirect\Service\TransactionStateMachine:
+        arguments:
+            - '@Shopware\Core\System\StateMachine\StateMachineRegistry'
 
     Hardcastle\LedgerDirect\Service\PaymentRedirect:
         arguments:

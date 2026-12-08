@@ -30,6 +30,9 @@ use Throwable;
  * Every change is idempotent: the target state is compared with the
  * current one first, because Shopware's state machine has no paid → paid
  * and no paid_partially → paid_partially transition, and either throws.
+ * The transition itself is the state machine's (TransactionStateMachine):
+ * Shopware 6.6 and 6.7 name them differently. Where it has none to the
+ * state a payment calls for, the state stays and the log says so.
  *
  * **No payment sets a transaction to paid while a refund of the order's
  * money is open or executed** (RefundFacade::holding(), the core's rule).
@@ -76,6 +79,7 @@ final class PaymentStateService
         private readonly SettlementPolicy $settlementPolicy,
         private readonly LoggerInterface $logger,
         private readonly RefundFacade $refunds,
+        private readonly TransactionStateMachine $transitions,
     ) {
     }
 
@@ -203,10 +207,36 @@ final class PaymentStateService
             return null;
         }
 
-        if ($target === OrderTransactionStates::STATE_PAID) {
-            $this->stateHandler->paid($orderTransaction->getId(), $context);
-        } else {
-            $this->stateHandler->paidPartially($orderTransaction->getId(), $context);
+        if ($this->transitions->moveTo($orderTransaction->getId(), $target, self::OPEN_STATES, $context) === null) {
+            // Another look at the ledger (the poll, the scheduled task) may have set it since this one
+            // loaded it: then it is in the state the payment calls for, as after a move.
+            $now = $this->orderTransactionService->getOrderTransactionById($orderTransaction->getId(), $context);
+            $nowState = $now !== null ? self::stateOf($now) : null;
+            if ($nowState === $target) {
+                return $target;
+            }
+
+            // Closed since it was loaded (by the merchant, say): it keeps that state, as any closed one does.
+            if ($nowState !== null && !in_array($nowState, self::OPEN_STATES, true)) {
+                $this->logger->info('LedgerDirect: order transaction closed since it was loaded, state left as it is', [
+                    'order_transaction_id' => $orderTransaction->getId(),
+                    'loaded' => $current,
+                    'now' => $nowState,
+                    'to' => $target,
+                    'hash' => $intent->hash,
+                ]);
+
+                return null;
+            }
+
+            $this->logger->warning('LedgerDirect: the state machine has no transition to the state a payment calls for, state left as it is', [
+                'order_transaction_id' => $orderTransaction->getId(),
+                'from' => $current,
+                'to' => $target,
+                'hash' => $intent->hash,
+            ]);
+
+            return null;
         }
 
         $this->logger->info('LedgerDirect: order transaction state applied from the ledger', [

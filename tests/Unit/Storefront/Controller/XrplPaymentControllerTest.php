@@ -116,12 +116,14 @@ class XrplPaymentControllerTest extends TestCase
             ->andThrow(new OraclesDisagreeException('No usable price for XRP/EUR: the oracles disagree.'));
 
         $settlementPolicy = new SettlementPolicy();
+        /** @var OrderTransactionStateHandler $stateHandler no state is set */
+        $stateHandler = Mockery::mock(OrderTransactionStateHandler::class);
         $controller = (new \ReflectionClass(XrplPaymentController::class))->newInstanceWithoutConstructor();
         foreach ([
             'orderTransactionService' => $orderTransactionService,
             'orderAccessGuard' => new OrderAccessGuard($orderTransactionService),
             'settlementPolicy' => $settlementPolicy,
-            'paymentState' => new PaymentStateService(Mockery::mock(OrderTransactionStateHandler::class), $orderTransactionService, $settlementPolicy, new NullLogger(), \Hardcastle\LedgerDirect\Tests\Mock\RefundStack::none()),
+            'paymentState' => new PaymentStateService($stateHandler, $orderTransactionService, $settlementPolicy, new NullLogger(), \Hardcastle\LedgerDirect\Tests\Mock\RefundStack::none(), \Hardcastle\LedgerDirect\Tests\Mock\PaymentTransitions::over($stateHandler)),
             'refunds' => \Hardcastle\LedgerDirect\Tests\Mock\RefundStack::none(),
         ] as $property => $value) {
             (new \ReflectionProperty(XrplPaymentController::class, $property))->setValue($controller, $value);

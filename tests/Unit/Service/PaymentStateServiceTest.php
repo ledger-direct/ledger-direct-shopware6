@@ -11,6 +11,8 @@ use Hardcastle\LedgerDirect\Core\Testing\RecordingLogger;
 use Hardcastle\LedgerDirect\Core\Xrpl\LedgerAmount;
 use Hardcastle\LedgerDirect\Service\PaymentStateService;
 use Hardcastle\LedgerDirect\Service\RefundFacade;
+use Hardcastle\LedgerDirect\Service\TransactionStateMachine;
+use Hardcastle\LedgerDirect\Tests\Mock\PaymentTransitions;
 use Mockery;
 use Mockery\Adapter\Phpunit\MockeryPHPUnitIntegration;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -19,7 +21,10 @@ use Shopware\Core\Checkout\Order\Aggregate\OrderTransaction\OrderTransactionEnti
 use Shopware\Core\Checkout\Order\Aggregate\OrderTransaction\OrderTransactionStateHandler;
 use Shopware\Core\Framework\Api\Context\SystemSource;
 use Shopware\Core\Framework\Context;
+use Shopware\Core\System\StateMachine\Aggregation\StateMachineState\StateMachineStateCollection;
 use Shopware\Core\System\StateMachine\Aggregation\StateMachineState\StateMachineStateEntity;
+use Shopware\Core\System\StateMachine\StateMachineRegistry;
+use Shopware\Core\System\StateMachine\Transition;
 
 /**
  * The mapping of a settlement onto Shopware's transaction states, and its
@@ -353,6 +358,84 @@ class PaymentStateServiceTest extends TestCase
         $this->assertSame('paid', PaymentStateService::stateOf($third));
     }
 
+    /**
+     * Shopware 6.6 has no `paid` from paid (partially), only `pay`: the rest
+     * of a partial payment sets the order to paid by that one.
+     */
+    public function testTheRestOfAPartialPaymentSetsPaidByTheTransitionShopware66Has(): void
+    {
+        /** @var StateMachineRegistry&Mockery\MockInterface $stateMachine */
+        $stateMachine = Mockery::mock(StateMachineRegistry::class);
+        $stateMachine->shouldReceive('getAvailableTransitions')->andReturn(PaymentTransitions::transitions([
+            'cancel' => 'cancelled', 'pay' => 'paid', 'refund' => 'refunded', 'reopen' => 'open',
+        ]));
+        $stateMachine->shouldReceive('transition')->once()
+            ->with(Mockery::on(static fn (Transition $transition): bool => $transition->getTransitionName() === 'pay' && $transition->getEntityId() === self::TX_ID), $this->context)
+            ->andReturn(new StateMachineStateCollection());
+        $service = new PaymentStateService($this->stateHandler, $this->orderTransactionService, new SettlementPolicy(), $this->logger, $this->refunds, new TransactionStateMachine($stateMachine));
+
+        $this->assertSame('paid', $service->applyState($this->transaction('paid_partially'), self::settled(), $this->context));
+    }
+
+    /**
+     * A shop whose state machine has no way to the state a payment calls
+     * for: the state stays, and the log says so, instead of an exception on
+     * the payment page and in the poll.
+     */
+    public function testWithoutATransitionToTheStateAPaymentCallsForTheStateStays(): void
+    {
+        /** @var OrderTransactionService&Mockery\MockInterface $orderTransactions */
+        $orderTransactions = $this->orderTransactionService;
+        $orderTransactions->shouldReceive('getOrderTransactionById')->once()->andReturn($this->transaction('reminded'));
+        $service = new PaymentStateService($this->stateHandler, $this->orderTransactionService, new SettlementPolicy(), $this->logger, $this->refunds, PaymentTransitions::over($this->stateHandler, ['cancel' => 'cancelled']));
+
+        $this->assertNull($service->applyState($this->transaction('reminded'), self::settled(), $this->context));
+
+        $warnings = array_values(array_filter($this->logger->records(), static fn (array $record): bool => $record['level'] === 'warning'));
+        $this->assertCount(1, $warnings);
+        $this->assertSame('LedgerDirect: the state machine has no transition to the state a payment calls for, state left as it is', $warnings[0]['message']);
+        $this->assertSame(['order_transaction_id' => self::TX_ID, 'from' => 'reminded', 'to' => 'paid', 'hash' => 'HASH'], $warnings[0]['context']);
+    }
+
+    /**
+     * Another look at the ledger set paid since this one loaded the
+     * transaction: from paid the state machine has no way to paid, and the
+     * state is the one the payment calls for. Nothing to tell; the caller
+     * reloads the transaction as after a move.
+     */
+    public function testATransactionSetToPaidMeanwhileIsNoMissingTransition(): void
+    {
+        /** @var OrderTransactionService&Mockery\MockInterface $orderTransactions */
+        $orderTransactions = $this->orderTransactionService;
+        $orderTransactions->shouldReceive('getOrderTransactionById')->once()->with(self::TX_ID, $this->context)->andReturn($this->transaction('paid'));
+        $service = new PaymentStateService($this->stateHandler, $this->orderTransactionService, new SettlementPolicy(), $this->logger, $this->refunds, PaymentTransitions::over($this->stateHandler, ['cancel' => 'cancelled', 'chargeback' => 'chargeback']));
+
+        $this->assertSame('paid', $service->applyState($this->transaction('open'), self::settled(), $this->context));
+        $this->assertSame([], array_values(array_filter($this->logger->records(), static fn (array $record): bool => $record['level'] === 'warning')));
+    }
+
+    /**
+     * The merchant cancelled the transaction after this look loaded it as
+     * open. Shopware goes from cancelled to paid, but a payment does not
+     * move a closed transaction: it stays, without a warning, as any closed
+     * one does.
+     */
+    public function testATransactionClosedMeanwhileIsLeftAsItIs(): void
+    {
+        /** @var OrderTransactionService&Mockery\MockInterface $orderTransactions */
+        $orderTransactions = $this->orderTransactionService;
+        $orderTransactions->shouldReceive('getOrderTransactionById')->once()->with(self::TX_ID, $this->context)->andReturn($this->transaction('cancelled'));
+        $service = new PaymentStateService($this->stateHandler, $this->orderTransactionService, new SettlementPolicy(), $this->logger, $this->refunds, PaymentTransitions::over($this->stateHandler, ['paid' => 'paid', 'reopen' => 'open'], 'cancelled'));
+
+        $this->assertNull($service->applyState($this->transaction('open'), self::settled(), $this->context));
+
+        $this->assertSame([], array_values(array_filter($this->logger->records(), static fn (array $record): bool => $record['level'] === 'warning')));
+        $infos = array_values(array_filter($this->logger->records(), static fn (array $record): bool => $record['level'] === 'info'));
+        $this->assertCount(1, $infos);
+        $this->assertSame('LedgerDirect: order transaction closed since it was loaded, state left as it is', $infos[0]['message']);
+        $this->assertSame(['order_transaction_id' => self::TX_ID, 'loaded' => 'open', 'now' => 'cancelled', 'to' => 'paid', 'hash' => 'HASH'], $infos[0]['context']);
+    }
+
     public function testReopenOnlyFromTheStatesTheCustomerIsAwayIn(): void
     {
         $this->stateHandler->shouldReceive('reopen')->twice()->with(self::TX_ID, $this->context);
@@ -367,7 +450,7 @@ class PaymentStateServiceTest extends TestCase
 
     private function service(): PaymentStateService
     {
-        return new PaymentStateService($this->stateHandler, $this->orderTransactionService, new SettlementPolicy(), $this->logger, $this->refunds);
+        return new PaymentStateService($this->stateHandler, $this->orderTransactionService, new SettlementPolicy(), $this->logger, $this->refunds, PaymentTransitions::over($this->stateHandler));
     }
 
     private function transaction(string $state): OrderTransactionEntity

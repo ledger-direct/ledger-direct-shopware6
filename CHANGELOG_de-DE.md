@@ -43,6 +43,7 @@
 - Der Zahlungsbeleg wird an einer Bestelltransaktion nur noch unter seinem eigenen Zusatzfeld
   geschrieben. Bisher wurden die übrigen Zusatzfelder der Transaktion mitgeschrieben, so wie sie
   einen Moment vorher geladen worden waren, und eine Änderung dazwischen ging verloren.
+- Unter Shopware 6.6 setzen eine Teilzahlung und ihr Rest den Zahlungsstatus der Bestellung; ohne JavaScript prüft die Zahlungsseite, indem sie sich neu lädt (GET), und zeigt die verbleibende Zeit in Minuten und Sekunden.
 - Der Teil in der Administration lädt auch unter Shopware 6.6: Neben dem Build für 6.7 liegt einer für 6.6.
 - Der QR-Code der Zahlungsseite wird auch auf dem Server gezeichnet und erscheint ohne JavaScript; neue Abhängigkeit `bacon/bacon-qr-code`.
 
