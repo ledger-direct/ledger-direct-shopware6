@@ -60,6 +60,42 @@ class PaymentStateTransitionsTest extends TestCase
         }
     }
 
+    /**
+     * Loaded as open, closed by the merchant before the payment is applied:
+     * the shop's state machine goes from these states to paid as well, and
+     * the transaction keeps the merchant's state.
+     */
+    #[DataProvider('closedStates')]
+    public function testATransactionClosedSinceItWasLoadedKeepsItsState(string $closed, float $paid): void
+    {
+        $orderTransactionId = $this->givenOrderTransaction('open');
+        $context = Context::createCLIContext();
+        $orderTransaction = $this->getContainer()->get(OrderTransactionService::class)->getOrderTransactionById($orderTransactionId, $context);
+        $this->assertInstanceOf(OrderTransactionEntity::class, $orderTransaction);
+
+        $this->getContainer()->get(Connection::class)->executeStatement(
+            'UPDATE `order_transaction` SET `state_id` = UNHEX(:state) WHERE `id` = UNHEX(:id)',
+            ['state' => $this->stateId($closed), 'id' => $orderTransactionId]
+        );
+
+        $result = $this->getContainer()->get(PaymentStateService::class)
+            ->applyState($orderTransaction, self::quote()->withFulfillment(strtoupper(hash('sha256', $orderTransactionId)), $paid, null), $context);
+
+        $this->assertNull($result);
+        $this->assertSame($closed, $this->stateOf($orderTransactionId));
+    }
+
+    /**
+     * @return iterable<string, array{0: string, 1: float}>
+     */
+    public static function closedStates(): iterable
+    {
+        foreach (['cancelled', 'failed', 'chargeback'] as $closed) {
+            yield "{$closed}, settled" => [$closed, 40.0];
+            yield "{$closed}, short" => [$closed, 16.0];
+        }
+    }
+
     /** An order with one transaction in the given state, quoted as 40 XRP. */
     private function givenOrderTransaction(string $state): string
     {
@@ -67,12 +103,7 @@ class PaymentStateTransitionsTest extends TestCase
         $orderTransactionId = Uuid::randomHex();
         $context = Context::createDefaultContext();
 
-        $stateId = $this->getContainer()->get(Connection::class)->fetchOne(
-            'SELECT LOWER(HEX(s.`id`)) FROM `state_machine_state` s JOIN `state_machine` m ON m.`id` = s.`state_machine_id`
-             WHERE m.`technical_name` = \'order_transaction.state\' AND s.`technical_name` = :state',
-            ['state' => $state]
-        );
-        $this->assertIsString($stateId, "Shopware has no order transaction state '{$state}'");
+        $stateId = $this->stateId($state);
 
         $data = $this->getOrderData($orderId, $context);
         $data[0]['transactions'] = [[
@@ -85,6 +116,18 @@ class PaymentStateTransitionsTest extends TestCase
         $this->getContainer()->get('order.repository')->create($data, $context);
 
         return $orderTransactionId;
+    }
+
+    private function stateId(string $state): string
+    {
+        $stateId = $this->getContainer()->get(Connection::class)->fetchOne(
+            'SELECT LOWER(HEX(s.`id`)) FROM `state_machine_state` s JOIN `state_machine` m ON m.`id` = s.`state_machine_id`
+             WHERE m.`technical_name` = \'order_transaction.state\' AND s.`technical_name` = :state',
+            ['state' => $state]
+        );
+        $this->assertIsString($stateId, "Shopware has no order transaction state '{$state}'");
+
+        return $stateId;
     }
 
     private static function quote(): PaymentIntent

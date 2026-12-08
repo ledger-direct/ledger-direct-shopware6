@@ -207,12 +207,26 @@ final class PaymentStateService
             return null;
         }
 
-        if ($this->transitions->moveTo($orderTransaction->getId(), $target, $context) === null) {
+        if ($this->transitions->moveTo($orderTransaction->getId(), $target, self::OPEN_STATES, $context) === null) {
             // Another look at the ledger (the poll, the scheduled task) may have set it since this one
             // loaded it: then it is in the state the payment calls for, as after a move.
             $now = $this->orderTransactionService->getOrderTransactionById($orderTransaction->getId(), $context);
-            if ($now !== null && self::stateOf($now) === $target) {
+            $nowState = $now !== null ? self::stateOf($now) : null;
+            if ($nowState === $target) {
                 return $target;
+            }
+
+            // Closed since it was loaded (by the merchant, say): it keeps that state, as any closed one does.
+            if ($nowState !== null && !in_array($nowState, self::OPEN_STATES, true)) {
+                $this->logger->info('LedgerDirect: order transaction closed since it was loaded, state left as it is', [
+                    'order_transaction_id' => $orderTransaction->getId(),
+                    'loaded' => $current,
+                    'now' => $nowState,
+                    'to' => $target,
+                    'hash' => $intent->hash,
+                ]);
+
+                return null;
             }
 
             $this->logger->warning('LedgerDirect: the state machine has no transition to the state a payment calls for, state left as it is', [

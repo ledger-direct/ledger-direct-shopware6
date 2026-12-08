@@ -414,6 +414,28 @@ class PaymentStateServiceTest extends TestCase
         $this->assertSame([], array_values(array_filter($this->logger->records(), static fn (array $record): bool => $record['level'] === 'warning')));
     }
 
+    /**
+     * The merchant cancelled the transaction after this look loaded it as
+     * open. Shopware goes from cancelled to paid, but a payment does not
+     * move a closed transaction: it stays, without a warning, as any closed
+     * one does.
+     */
+    public function testATransactionClosedMeanwhileIsLeftAsItIs(): void
+    {
+        /** @var OrderTransactionService&Mockery\MockInterface $orderTransactions */
+        $orderTransactions = $this->orderTransactionService;
+        $orderTransactions->shouldReceive('getOrderTransactionById')->once()->with(self::TX_ID, $this->context)->andReturn($this->transaction('cancelled'));
+        $service = new PaymentStateService($this->stateHandler, $this->orderTransactionService, new SettlementPolicy(), $this->logger, $this->refunds, PaymentTransitions::over($this->stateHandler, ['paid' => 'paid', 'reopen' => 'open'], 'cancelled'));
+
+        $this->assertNull($service->applyState($this->transaction('open'), self::settled(), $this->context));
+
+        $this->assertSame([], array_values(array_filter($this->logger->records(), static fn (array $record): bool => $record['level'] === 'warning')));
+        $infos = array_values(array_filter($this->logger->records(), static fn (array $record): bool => $record['level'] === 'info'));
+        $this->assertCount(1, $infos);
+        $this->assertSame('LedgerDirect: order transaction closed since it was loaded, state left as it is', $infos[0]['message']);
+        $this->assertSame(['order_transaction_id' => self::TX_ID, 'loaded' => 'open', 'now' => 'cancelled', 'to' => 'paid', 'hash' => 'HASH'], $infos[0]['context']);
+    }
+
     public function testReopenOnlyFromTheStatesTheCustomerIsAwayIn(): void
     {
         $this->stateHandler->shouldReceive('reopen')->twice()->with(self::TX_ID, $this->context);

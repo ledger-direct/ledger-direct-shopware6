@@ -2,6 +2,7 @@
 
 namespace Hardcastle\LedgerDirect\Tests\Unit\Service;
 
+use Hardcastle\LedgerDirect\Service\PaymentStateService;
 use Hardcastle\LedgerDirect\Service\TransactionStateMachine;
 use Hardcastle\LedgerDirect\Tests\Mock\PaymentTransitions;
 use Mockery;
@@ -50,7 +51,7 @@ class TransactionStateMachineTest extends TestCase
      * @param array<string, string> $offered
      */
     #[DataProvider('versions')]
-    public function testThePaymentStateIsReachedByTheTransitionTheStateMachineHas(array $offered, string $target, ?string $expected): void
+    public function testThePaymentStateIsReachedByTheTransitionTheStateMachineHas(string $from, array $offered, string $target, ?string $expected): void
     {
         $context = Context::createDefaultContext();
         /** @var StateMachineRegistry&Mockery\MockInterface $stateMachine */
@@ -58,7 +59,7 @@ class TransactionStateMachineTest extends TestCase
         $stateMachine->shouldReceive('getAvailableTransitions')
             ->once()
             ->with('order_transaction', self::TX_ID, 'stateId', $context)
-            ->andReturn(PaymentTransitions::transitions($offered));
+            ->andReturn(PaymentTransitions::transitions($offered, $from));
         $stateMachine->shouldReceive('transition')
             ->times($expected === null ? 0 : 1)
             ->with(Mockery::on(static fn (Transition $transition): bool => $transition->getEntityName() === 'order_transaction'
@@ -67,11 +68,11 @@ class TransactionStateMachineTest extends TestCase
                 && $transition->getStateFieldName() === 'stateId'), $context)
             ->andReturn(new StateMachineStateCollection());
 
-        $this->assertSame($expected, (new TransactionStateMachine($stateMachine))->moveTo(self::TX_ID, $target, $context));
+        $this->assertSame($expected, (new TransactionStateMachine($stateMachine))->moveTo(self::TX_ID, $target, PaymentStateService::OPEN_STATES, $context));
     }
 
     /**
-     * @return iterable<string, array{0: array<string, string>, 1: string, 2: string|null}>
+     * @return iterable<string, array{0: string, 1: array<string, string>, 2: string, 3: string|null}>
      */
     public static function versions(): iterable
     {
@@ -95,7 +96,7 @@ class TransactionStateMachineTest extends TestCase
         foreach (['6.6' => self::SHOPWARE_66, '6.7' => self::SHOPWARE_67] as $version => $states) {
             foreach ($states as $from => $offered) {
                 foreach (['paid', 'paid_partially'] as $i => $target) {
-                    yield "Shopware {$version}, {$from} to {$target}" => [$offered, $target, $expected[$version][$from][$i]];
+                    yield "Shopware {$version}, {$from} to {$target}" => [$from, $offered, $target, $expected[$version][$from][$i]];
                 }
             }
         }
@@ -117,7 +118,66 @@ class TransactionStateMachineTest extends TestCase
             ->with(Mockery::on(static fn (Transition $transition): bool => $transition->getTransitionName() === 'paid'), $context)
             ->andReturn(new StateMachineStateCollection());
 
-        $this->assertSame('paid', (new TransactionStateMachine($stateMachine))->moveTo(self::TX_ID, 'paid', $context));
+        $this->assertSame('paid', (new TransactionStateMachine($stateMachine))->moveTo(self::TX_ID, 'paid', PaymentStateService::OPEN_STATES, $context));
+    }
+
+    /**
+     * A transaction closed since the caller loaded it: Shopware 6.6 and 6.7
+     * go to paid from cancelled, failed and chargeback too, but not from a
+     * state the caller moves from.
+     *
+     * @param array<string, string> $offered
+     */
+    #[DataProvider('closedStates')]
+    public function testNoTransitionFromAStateTheCallerDoesNotMoveFrom(string $from, array $offered, string $target): void
+    {
+        $context = Context::createDefaultContext();
+        /** @var StateMachineRegistry&Mockery\MockInterface $stateMachine */
+        $stateMachine = Mockery::mock(StateMachineRegistry::class);
+        $stateMachine->shouldReceive('getAvailableTransitions')->andReturn(PaymentTransitions::transitions($offered, $from));
+        $stateMachine->shouldReceive('transition')->never();
+
+        $this->assertNull((new TransactionStateMachine($stateMachine))->moveTo(self::TX_ID, $target, PaymentStateService::OPEN_STATES, $context));
+    }
+
+    /**
+     * @return iterable<string, array{0: string, 1: array<string, string>, 2: string}>
+     */
+    public static function closedStates(): iterable
+    {
+        // The transitions from these states, as the databases of 6.6.10.32 and 6.7.16.1 list them.
+        $closed = [
+            '6.6' => [
+                'cancelled' => ['paid' => 'paid', 'process_unconfirmed' => 'unconfirmed', 'refund' => 'refunded', 'refund_partially' => 'refunded_partially', 'reopen' => 'open'],
+                'chargeback' => ['cancel' => 'cancelled', 'paid' => 'paid', 'paid_partially' => 'paid_partially'],
+                'failed' => ['do_pay' => 'in_progress', 'fail' => 'failed', 'paid' => 'paid', 'paid_partially' => 'paid_partially', 'pay' => 'paid', 'pay_partially' => 'paid_partially', 'process_unconfirmed' => 'unconfirmed', 'reopen' => 'open'],
+            ],
+            '6.7' => [
+                'cancelled' => ['paid' => 'paid', 'process_unconfirmed' => 'unconfirmed', 'refund' => 'refunded', 'refund_partially' => 'refunded_partially', 'reopen' => 'open'],
+                'chargeback' => ['cancel' => 'cancelled', 'paid' => 'paid', 'paid_partially' => 'paid_partially'],
+                'failed' => ['fail' => 'failed', 'paid' => 'paid', 'paid_partially' => 'paid_partially', 'process' => 'in_progress', 'process_unconfirmed' => 'unconfirmed', 'reopen' => 'open'],
+            ],
+        ];
+
+        foreach ($closed as $versions => $states) {
+            foreach ($states as $from => $offered) {
+                foreach (['paid', 'paid_partially'] as $target) {
+                    yield "Shopware {$versions}, {$from} to {$target}" => [$from, $offered, $target];
+                }
+            }
+        }
+    }
+
+    /** Transitions loaded without their from-state are not taken. */
+    public function testATransitionWithoutItsFromStateIsNotTaken(): void
+    {
+        $context = Context::createDefaultContext();
+        /** @var StateMachineRegistry&Mockery\MockInterface $stateMachine */
+        $stateMachine = Mockery::mock(StateMachineRegistry::class);
+        $stateMachine->shouldReceive('getAvailableTransitions')->andReturn(PaymentTransitions::transitions(['paid' => 'paid'], null));
+        $stateMachine->shouldReceive('transition')->never();
+
+        $this->assertNull((new TransactionStateMachine($stateMachine))->moveTo(self::TX_ID, 'paid', PaymentStateService::OPEN_STATES, $context));
     }
 
     public function testOnlyThePaymentStatesAreSetHere(): void
@@ -130,6 +190,6 @@ class TransactionStateMachineTest extends TestCase
         $this->expectException(\InvalidArgumentException::class);
 
         (new TransactionStateMachine($stateMachine))
-            ->moveTo(self::TX_ID, 'refunded', Context::createDefaultContext());
+            ->moveTo(self::TX_ID, 'refunded', PaymentStateService::OPEN_STATES, Context::createDefaultContext());
     }
 }

@@ -25,6 +25,12 @@ use Shopware\Core\System\StateMachine\Transition;
  * Of several transitions to the same state, the one named like the state is
  * taken, as Shopware's handler names it; otherwise the first the state
  * machine lists.
+ *
+ * Only from the states the caller names. The state machine answers for the
+ * state the transaction is in now, which is not always the one the caller
+ * loaded: a merchant may have cancelled it meanwhile, and Shopware goes to
+ * paid from cancelled, failed and chargeback as well. A transition whose
+ * from-state is not loaded is not taken.
  */
 class TransactionStateMachine
 {
@@ -39,17 +45,19 @@ class TransactionStateMachine
 
     /**
      * @param string $state OrderTransactionStates::STATE_PAID or STATE_PARTIALLY_PAID
+     * @param list<string> $fromStates the states the transaction may be moved from
      *
      * @return string|null the action that took the transaction there, or null
-     *     when the state machine has no transition there from its state
+     *     when the state machine has no transition there from its state, or
+     *     its state is not one of $fromStates
      */
-    public function moveTo(string $orderTransactionId, string $state, Context $context): ?string
+    public function moveTo(string $orderTransactionId, string $state, array $fromStates, Context $context): ?string
     {
         if (!in_array($state, self::PAYMENT_STATES, true)) {
             throw new \InvalidArgumentException('A payment moves an order transaction to paid or paid_partially, not to ' . $state);
         }
 
-        $actions = $this->actionsTo($orderTransactionId, $state, $context);
+        $actions = $this->actionsTo($orderTransactionId, $state, $fromStates, $context);
         $action = in_array($state, $actions, true) ? $state : ($actions[0] ?? null);
 
         if ($action !== null) {
@@ -64,11 +72,14 @@ class TransactionStateMachine
 
     /**
      * The actions of the transitions from the transaction's current state
-     * that end in the given one, in the state machine's order (by action).
+     * that end in the given one, in the state machine's order (by action);
+     * none when the current state is not one of $fromStates.
+     *
+     * @param list<string> $fromStates
      *
      * @return list<string>
      */
-    private function actionsTo(string $orderTransactionId, string $state, Context $context): array
+    private function actionsTo(string $orderTransactionId, string $state, array $fromStates, Context $context): array
     {
         $available = $this->stateMachine->getAvailableTransitions(
             OrderTransactionDefinition::ENTITY_NAME,
@@ -80,6 +91,12 @@ class TransactionStateMachine
         $actions = [];
 
         foreach ($available as $transition) {
+            $from = $transition->getFromStateMachineState()?->getTechnicalName();
+
+            if ($from === null || !in_array($from, $fromStates, true)) {
+                continue;
+            }
+
             if ($transition->getToStateMachineState()?->getTechnicalName() === $state) {
                 $actions[] = $transition->getActionName();
             }
