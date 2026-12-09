@@ -436,6 +436,53 @@ class PaymentStateServiceTest extends TestCase
         $this->assertSame(['order_transaction_id' => self::TX_ID, 'loaded' => 'open', 'now' => 'cancelled', 'to' => 'paid', 'hash' => 'HASH'], $infos[0]['context']);
     }
 
+    /**
+     * The same races as a caller sees them: a move that did not happen is
+     * followed by a read, and that read is the transaction handed back, so
+     * the payment page, the poll and the scheduled task go on with the state
+     * that is there now, not with the open one they loaded. It is read once;
+     * a transaction that cannot be read is handed back as it was loaded.
+     *
+     * @param array<string, string> $offered
+     */
+    #[DataProvider('racesByLook')]
+    public function testAMoveThatDidNotHappenHandsBackTheTransactionAsReadAfterIt(string $look, array $offered, string $from, ?string $now): void
+    {
+        $loaded = $this->transaction('open');
+        $read = $now === null ? null : $this->transaction($now);
+
+        $this->orderTransactionService->shouldReceive('syncOrderTransaction')->andReturn(self::settled());
+        $this->orderTransactionService->shouldReceive('matchOrderTransaction')->andReturn(self::settled());
+        $this->orderTransactionService->shouldReceive('getOrderTransactionById')->once()->with(self::TX_ID, $this->context)->andReturn($read);
+        $this->stateHandler->shouldReceive('paid')->never();
+        $service = new PaymentStateService($this->stateHandler, $this->orderTransactionService, new SettlementPolicy(), $this->logger, $this->refunds, PaymentTransitions::over($this->stateHandler, $offered, $from));
+
+        $after = $look === 'sync'
+            ? $service->syncAndApply($loaded, $this->context, throttled: true)
+            : $service->matchAndApply($loaded, $this->context);
+
+        $this->assertSame($read ?? $loaded, $after);
+    }
+
+    public static function racesByLook(): array
+    {
+        $races = [
+            'closed by the merchant since it was loaded' => [['paid' => 'paid', 'reopen' => 'open'], 'cancelled', 'cancelled'],
+            'set to paid by another look since' => [['cancel' => 'cancelled', 'chargeback' => 'chargeback'], 'open', 'paid'],
+            'no transition to paid' => [['cancel' => 'cancelled'], 'open', 'open'],
+            'not readable after the failed move' => [['cancel' => 'cancelled'], 'open', null],
+        ];
+
+        $cases = [];
+        foreach (self::looks() as $lookName => [$look]) {
+            foreach ($races as $raceName => $race) {
+                $cases["{$raceName}, {$lookName}"] = [$look, ...$race];
+            }
+        }
+
+        return $cases;
+    }
+
     public function testReopenOnlyFromTheStatesTheCustomerIsAwayIn(): void
     {
         $this->stateHandler->shouldReceive('reopen')->twice()->with(self::TX_ID, $this->context);

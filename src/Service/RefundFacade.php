@@ -39,8 +39,9 @@ use Throwable;
  *   under, the value the quote was made for, and who asks.
  * - **A refund's id does not say which chain it is on.** The XRP Ledger and
  *   Xahau have a table each, so an id is looked up in both.
- * - **Every look at the ledger ends in took().** A finding is handed out by
- *   the pass that made it and by no later one, so a result that is dropped
+ * - **Every look at the ledger ends in took().** The core hands a finding
+ *   out once: in the look that stored it, or, when that look failed before
+ *   it could, in a later look on the same refund. A result that is dropped
  *   is a finding nobody is told about.
  * - **An execution is booked where it is found** (RefundBooking): by the
  *   look that found it, by the one that named its transaction, and by the
@@ -352,12 +353,13 @@ class RefundFacade
      * Where the result of every look at the ledger goes.
      *
      * A finding is reported, to the administration and the log, before
-     * anything else is done with the result: the core names it in this pass
-     * and in no later one. An execution is logged and booked. A look that
-     * did not reach the end of the ledger is logged as that, so "nothing
-     * found" in the answer is never read as "nothing there". So is a refund
-     * the look could not look for: one from before a reset of the test
-     * network, whose payment is on no ledger any more.
+     * anything else is done with the result: the core hands it out once,
+     * and a result that arrives here is the only time. An execution is
+     * logged and booked. A look that did not reach the end of the ledger is
+     * logged as that, so "nothing found" in the answer is never read as
+     * "nothing there". So is a refund the look could not look for: one from
+     * before a reset of the test network, whose payment is on no ledger any
+     * more.
      */
     public function took(ReconcileResult $result): void
     {
