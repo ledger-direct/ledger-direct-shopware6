@@ -30,13 +30,16 @@ class OrderAccessGuardTest extends TestCase
 
     private const CUSTOMER_ID = 'customer-id';
 
+    /** @var OrderTransactionService&Mockery\MockInterface */
     private OrderTransactionService $orderTransactionService;
 
     private Context $context;
 
     protected function setUp(): void
     {
-        $this->orderTransactionService = Mockery::mock(OrderTransactionService::class);
+        /** @var OrderTransactionService&Mockery\MockInterface $orderTransactionService */
+        $orderTransactionService = Mockery::mock(OrderTransactionService::class);
+        $this->orderTransactionService = $orderTransactionService;
         $this->context = new Context(new SystemSource());
     }
 
@@ -147,6 +150,7 @@ class OrderAccessGuardTest extends TestCase
             $customerEntity->setId($customer);
         }
 
+        /** @var SalesChannelContext&Mockery\MockInterface $salesChannelContext */
         $salesChannelContext = Mockery::mock(SalesChannelContext::class);
         $salesChannelContext->shouldReceive('getContext')->andReturn($this->context);
         $salesChannelContext->shouldReceive('getCustomer')->andReturn($customerEntity);

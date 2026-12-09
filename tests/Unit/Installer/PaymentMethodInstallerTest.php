@@ -40,6 +40,7 @@ class PaymentMethodInstallerTest extends TestCase
      */
     public function testEveryCatalogueChainIsHandledOrExplicitlyPending(): void
     {
+        /** @var list<string> $pending */
         $pending = []; // Every chain the core 0.11 catalogue lists is handled: XRPL since 1.0, Stellar since 1.7.0 (preview), Xahau since 1.10.0.
 
         foreach (ChainCatalog::chains() as $chain) {
@@ -167,7 +168,10 @@ class PaymentMethodInstallerTest extends TestCase
         $this->assertSame(['STELLAR'], PaymentMethodInstaller::PREVIEW_CHAINS);
         $repository = $this->repositoryRecording($written);
 
-        $this->installer($repository)->install(new InstallContext($this->plugin(), Context::createDefaultContext(), '6.7.0.0', '1.7.0', Mockery::mock(MigrationCollection::class)));
+        /** @var MigrationCollection&Mockery\MockInterface $migrations */
+        $migrations = Mockery::mock(MigrationCollection::class);
+
+        $this->installer($repository)->install(new InstallContext($this->plugin(), Context::createDefaultContext(), '6.7.0.0', '1.7.0', $migrations));
 
         $this->assertSame(['ledgerdirect_xahau_xah', 'ledgerdirect_xrpl_rlusd', 'ledgerdirect_xrpl_usdc', 'ledgerdirect_xrpl_xrp'], $this->sorted(array_column($written, 'technicalName')));
     }
@@ -218,7 +222,10 @@ class PaymentMethodInstallerTest extends TestCase
             fn (Criteria $criteria): IdSearchResult => $this->idSearchResultWithTotal($criteria->getIds() === [md5('stellar-xlm-payment')] ? 1 : 0),
         );
 
-        $this->installer($repository)->update(new UpdateContext($this->plugin(), Context::createDefaultContext(), '6.7.0.0', '1.7.0', Mockery::mock(MigrationCollection::class), '1.6.0'));
+        /** @var MigrationCollection&Mockery\MockInterface $migrations */
+        $migrations = Mockery::mock(MigrationCollection::class);
+
+        $this->installer($repository)->update(new UpdateContext($this->plugin(), Context::createDefaultContext(), '6.7.0.0', '1.7.0', $migrations, '1.6.0'));
 
         $this->assertSame(['ledgerdirect_stellar_xlm', 'ledgerdirect_xahau_xah', 'ledgerdirect_xrpl_rlusd', 'ledgerdirect_xrpl_usdc', 'ledgerdirect_xrpl_xrp'], $this->sorted(array_column($written, 'technicalName')));
     }

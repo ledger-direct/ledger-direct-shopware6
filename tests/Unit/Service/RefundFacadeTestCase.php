@@ -238,6 +238,8 @@ abstract class RefundFacadeTestCase extends TestCase
      * XRP to the sender unless $typed says otherwise.
      *
      * @param array<string, mixed> $typed replaces what a field would be
+     *
+     * @phpstan-impure
      */
     protected function refund(array $typed = []): Refund
     {

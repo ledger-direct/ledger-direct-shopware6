@@ -23,11 +23,14 @@ class PaymentRedirectTest extends TestCase
 
     private const NOW = 1_700_000_000;
 
+    /** @var RouterInterface&Mockery\MockInterface */
     private RouterInterface $router;
 
     protected function setUp(): void
     {
-        $this->router = Mockery::mock(RouterInterface::class);
+        /** @var RouterInterface&Mockery\MockInterface $router */
+        $router = Mockery::mock(RouterInterface::class);
+        $this->router = $router;
     }
 
     public function testAReturnUrlWithALiveTokenLeadsToTheFinalizeRoute(): void

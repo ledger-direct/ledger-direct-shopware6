@@ -32,8 +32,10 @@ class UsdcPaymentHandlerTest extends TestCase
     /** The quoted token: on-ledger currency code and issuer from the core's registry (testnet). */
     private const TOKEN = ['currency' => '5553444300000000000000000000000000000000', 'issuer' => 'rHuGNhqTG32mfmAvWA8hUyWRLV3tCSwKQt'];
 
+    /** @var OrderTransactionStateHandler&Mockery\MockInterface */
     private OrderTransactionStateHandler $stateHandler;
 
+    /** @var OrderTransactionService&Mockery\MockInterface */
     private OrderTransactionService $transactionService;
 
     private UsdcPaymentHandler $handler;
@@ -42,9 +44,14 @@ class UsdcPaymentHandlerTest extends TestCase
 
     protected function setUp(): void
     {
+        /** @var RouterInterface&Mockery\MockInterface $router */
         $router = Mockery::mock(RouterInterface::class);
-        $this->stateHandler = Mockery::mock(OrderTransactionStateHandler::class);
-        $this->transactionService = Mockery::mock(OrderTransactionService::class);
+        /** @var OrderTransactionStateHandler&Mockery\MockInterface $stateHandler */
+        $stateHandler = Mockery::mock(OrderTransactionStateHandler::class);
+        $this->stateHandler = $stateHandler;
+        /** @var OrderTransactionService&Mockery\MockInterface $transactionService */
+        $transactionService = Mockery::mock(OrderTransactionService::class);
+        $this->transactionService = $transactionService;
 
         $this->handler = new UsdcPaymentHandler($router, $this->transactionService, $this->paymentStateService(), new HeadlessTargets(ConfigurationServiceMock::createInstance([])));
         $this->context = new Context(new SystemSource());

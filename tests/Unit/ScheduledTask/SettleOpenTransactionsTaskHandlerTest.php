@@ -34,8 +34,10 @@ class SettleOpenTransactionsTaskHandlerTest extends TestCase
 {
     use MockeryPHPUnitIntegration;
 
+    /** @var OrderTransactionService&Mockery\MockInterface */
     private OrderTransactionService $orderTransactionService;
 
+    /** @var OrderTransactionStateHandler&Mockery\MockInterface */
     private OrderTransactionStateHandler $stateHandler;
 
     /** The configured receiving account; empty means none. */
@@ -52,8 +54,12 @@ class SettleOpenTransactionsTaskHandlerTest extends TestCase
 
     protected function setUp(): void
     {
-        $this->orderTransactionService = Mockery::mock(OrderTransactionService::class);
-        $this->stateHandler = Mockery::mock(OrderTransactionStateHandler::class);
+        /** @var OrderTransactionService&Mockery\MockInterface $orderTransactionService */
+        $orderTransactionService = Mockery::mock(OrderTransactionService::class);
+        $this->orderTransactionService = $orderTransactionService;
+        /** @var OrderTransactionStateHandler&Mockery\MockInterface $stateHandler */
+        $stateHandler = Mockery::mock(OrderTransactionStateHandler::class);
+        $this->stateHandler = $stateHandler;
         $this->refunds = RefundStack::none();
         $this->logger = new RecordingLogger();
     }
@@ -300,6 +306,7 @@ class SettleOpenTransactionsTaskHandlerTest extends TestCase
 
     private function configuration(): ShopwareConfigProvider
     {
+        /** @var ShopwareConfigProvider&Mockery\MockInterface $configuration */
         $configuration = Mockery::mock(ShopwareConfigProvider::class);
         $configuration->shouldReceive('getDestinationAccount')->with('XRPL')->andReturn($this->configuredAccount);
         $configuration->shouldReceive('getNetwork')->with('XRPL')->andReturn('testnet');

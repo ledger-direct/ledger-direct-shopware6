@@ -61,8 +61,10 @@ class OrderTransactionServiceTest extends TestCase
 
     private Context $context;
 
+    /** @var EntityRepository&Mockery\MockInterface */
     private EntityRepository $orderTransactionRepository;
 
+    /** @var XrplTransactionRepositoryInterface&Mockery\MockInterface */
     private XrplTransactionRepositoryInterface $transactionRepository;
 
     private StubHttpClient $httpClient;
@@ -72,8 +74,12 @@ class OrderTransactionServiceTest extends TestCase
     protected function setUp(): void
     {
         $this->context = new Context(new SystemSource());
-        $this->orderTransactionRepository = Mockery::mock(EntityRepository::class);
-        $this->transactionRepository = Mockery::mock(XrplTransactionRepositoryInterface::class);
+        /** @var EntityRepository&Mockery\MockInterface $orderTransactionRepository */
+        $orderTransactionRepository = Mockery::mock(EntityRepository::class);
+        $this->orderTransactionRepository = $orderTransactionRepository;
+        /** @var XrplTransactionRepositoryInterface&Mockery\MockInterface $transactionRepository */
+        $transactionRepository = Mockery::mock(XrplTransactionRepositoryInterface::class);
+        $this->transactionRepository = $transactionRepository;
         $this->httpClient = new StubHttpClient(2.5);
         $this->throttleStore = new InMemoryCache();
     }
@@ -94,6 +100,7 @@ class OrderTransactionServiceTest extends TestCase
     {
         $this->transactionRepository->shouldReceive('nextDestinationTagSequence')->once()->andReturn(0);
 
+        /** @var PaymentMethodEntity&Mockery\MockInterface $paymentMethod */
         $paymentMethod = Mockery::mock(PaymentMethodEntity::class);
         $paymentMethod->shouldReceive('getId')->andReturn(PaymentMethodInstaller::XRP_PAYMENT_ID);
         $orderTransaction = new OrderTransactionEntity();
@@ -707,8 +714,11 @@ class OrderTransactionServiceTest extends TestCase
             $logger
         );
 
+        /** @var EntityRepository&Mockery\MockInterface $orderRepository */
+        $orderRepository = Mockery::mock(EntityRepository::class);
+
         return new OrderTransactionService(
-            Mockery::mock(EntityRepository::class),
+            $orderRepository,
             $this->orderTransactionRepository,
             $this->givenCurrencyRepository(),
             $paymentIntentService,
@@ -794,6 +804,7 @@ class OrderTransactionServiceTest extends TestCase
 
     private function givenOrder(): OrderEntity
     {
+        /** @var OrderEntity&Mockery\MockInterface $order */
         $order = Mockery::mock(OrderEntity::class);
         $order->shouldReceive('getId')->andReturn(Uuid::randomHex());
         $order->shouldReceive('getCurrencyId')->andReturn(Uuid::randomHex());
@@ -814,6 +825,7 @@ class OrderTransactionServiceTest extends TestCase
             ? []
             : [OrderTransactionService::CUSTOM_FIELDS_KEY => $storedIntent];
 
+        /** @var OrderTransactionEntity&Mockery\MockInterface $orderTransaction */
         $orderTransaction = Mockery::mock(OrderTransactionEntity::class);
         $orderTransaction->shouldReceive('getId')->andReturn(self::TX_ID);
         $orderTransaction->shouldReceive('getPaymentMethod')->andReturn($paymentMethod);
@@ -834,6 +846,7 @@ class OrderTransactionServiceTest extends TestCase
         $searchResult = Mockery::mock(EntitySearchResult::class);
         $searchResult->shouldReceive('getEntities')->andReturn($collection);
 
+        /** @var EntityRepository&Mockery\MockInterface $currencyRepository */
         $currencyRepository = Mockery::mock(EntityRepository::class);
         $currencyRepository->shouldReceive('search')->andReturn($searchResult);
 

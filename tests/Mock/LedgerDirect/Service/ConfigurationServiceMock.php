@@ -12,6 +12,7 @@ class ConfigurationServiceMock
 {
     public static function createInstance(array $configValues): ConfigurationService
     {
+        /** @var SystemConfigService&Mockery\MockInterface $systemConfigServiceMock */
         $systemConfigServiceMock = Mockery::mock(SystemConfigService::class);
 
         foreach ($configValues as $key => $value) {
@@ -30,13 +31,20 @@ class ConfigurationServiceMock
          */
         $systemConfigServiceMock->shouldReceive('get')->andReturn(null);
 
+        /** @var LoggerInterface&Mockery\MockInterface $loggerMock */
         $loggerMock = Mockery::mock(LoggerInterface::class);
 
         return new ConfigurationService($systemConfigServiceMock, $loggerMock);
     }
 
+    /**
+     * @return ConfigurationService&Mockery\MockInterface
+     */
     public static function createMock(): ConfigurationService
     {
-        return Mockery::mock(ConfigurationService::class);
+        /** @var ConfigurationService&Mockery\MockInterface $mock */
+        $mock = Mockery::mock(ConfigurationService::class);
+
+        return $mock;
     }
 }

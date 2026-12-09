@@ -34,6 +34,7 @@ class PageLogoTest extends TestCase
 
     public function testTheShopLogoIsTheDefaultAndNeedsNoLookup(): void
     {
+        /** @var EntityRepository&Mockery\MockInterface $media */
         $media = Mockery::mock(EntityRepository::class);
         $media->shouldReceive('search')->never();
 
@@ -44,7 +45,10 @@ class PageLogoTest extends TestCase
 
     public function testAnUnknownModeReadsAsTheShopLogo(): void
     {
-        $logo = $this->pageLogo(['LedgerDirect.config.paymentPageLogoMode' => 'whatever'], Mockery::mock(EntityRepository::class))
+        /** @var EntityRepository&Mockery\MockInterface $media */
+        $media = Mockery::mock(EntityRepository::class);
+
+        $logo = $this->pageLogo(['LedgerDirect.config.paymentPageLogoMode' => 'whatever'], $media)
             ->forShop('Shop', $this->context);
 
         $this->assertSame('shop', $logo['mode']);
@@ -81,6 +85,7 @@ class PageLogoTest extends TestCase
 
     public function testCustomWithoutAChosenMediaFallsBackToTheMonogram(): void
     {
+        /** @var EntityRepository&Mockery\MockInterface $media */
         $media = Mockery::mock(EntityRepository::class);
         $media->shouldReceive('search')->never();
 
@@ -112,6 +117,7 @@ class PageLogoTest extends TestCase
         $result = Mockery::mock(EntitySearchResult::class);
         $result->shouldReceive('getEntities')->andReturn($collection);
 
+        /** @var EntityRepository&Mockery\MockInterface $repository */
         $repository = Mockery::mock(EntityRepository::class);
         $repository->shouldReceive('search')->once()->andReturn($result);
 

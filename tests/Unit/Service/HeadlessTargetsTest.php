@@ -49,7 +49,9 @@ class HeadlessTargetsTest extends TestCase
         $systemConfig = Mockery::mock(SystemConfigService::class);
         $systemConfig->shouldReceive('get')->with('LedgerDirect.config.headlessPaymentPageUrl', 'headless-channel')->andReturn('https://frontend.example/pay/{orderId}?code={deepLinkCode}');
         $systemConfig->shouldReceive('get')->with('LedgerDirect.config.headlessPaymentPageUrl', 'storefront-channel')->andReturn(null);
-        $targets = new HeadlessTargets(new ConfigurationService($systemConfig, Mockery::mock(LoggerInterface::class)));
+        /** @var LoggerInterface&Mockery\MockInterface $logger */
+        $logger = Mockery::mock(LoggerInterface::class);
+        $targets = new HeadlessTargets(new ConfigurationService($systemConfig, $logger));
 
         $this->assertSame('https://frontend.example/pay/order-id?code=a-b_C', $targets->paymentPageUrl($this->order('headless-channel'), ''));
         $this->assertNull($targets->paymentPageUrl($this->order('storefront-channel'), ''));
