@@ -30,7 +30,7 @@
   `LEDGER_DIRECT__REFUND_IN_PROGRESS`, solange die Bestellung auf Zahlung wartet, sonst wie bisher mit
   410; `check` antwortet mit Zahlungsstatus-Schema 2, Zustand `refund` (`open` oder `executed`) mit
   dem Eingegangenen, und einem `redirect`, solange die Bestellung wartet.
-- Benötigt `hardcastle/ledger-direct-core` 0.14.
+- Benötigt `hardcastle/ledger-direct-core` 0.14.1.
 - Als Vorbereitung für Erstattungen nennt die Karte „Eingegangene Zahlungen“ der Bestellung je
   Zahlung, was zurückging, was angefragt ist und was noch zurückgehen kann, und listet ihre
   Erstattungen. „Zurückzahlen“ (für Benutzer, die Bestellungen bearbeiten dürfen) fragt nach dem

@@ -105,8 +105,10 @@ final class PaymentStateService
      * scheduled task share.
      *
      * @return OrderTransactionEntity the transaction as it is afterwards —
-     *     reloaded when its state changed, so the caller decides on the
-     *     state that actually stuck, not on the object from before the sync
+     *     reloaded when its state changed, and as read again when a move
+     *     failed because the state changed since it was loaded, so the
+     *     caller decides on the state that actually stuck, not on the
+     *     object from before the sync
      */
     public function syncAndApply(OrderTransactionEntity $orderTransaction, Context $context, bool $throttled): OrderTransactionEntity
     {
@@ -145,7 +147,15 @@ final class PaymentStateService
             return $orderTransaction;
         }
 
-        if ($this->applyState($orderTransaction, $fulfilledIntent, $context) === null) {
+        [$set, $readSince] = $this->apply($orderTransaction, $fulfilledIntent, $context);
+
+        // A move that did not happen was followed by a read: that is the transaction as it is now,
+        // closed since it was loaded (by the merchant, say) or set by another look, not as it was loaded.
+        if ($readSince !== null) {
+            return $readSince;
+        }
+
+        if ($set === null) {
             return $orderTransaction;
         }
 
@@ -171,8 +181,22 @@ final class PaymentStateService
      */
     public function applyState(OrderTransactionEntity $orderTransaction, PaymentIntent $intent, Context $context): ?string
     {
+        return $this->apply($orderTransaction, $intent, $context)[0];
+    }
+
+    /**
+     * applyState(), and the transaction as read after a move that did not
+     * happen: Shopware has no compare-and-set, so a move from the state
+     * loaded can fail because the state changed since.
+     *
+     * @return array{0: string|null, 1: OrderTransactionEntity|null} the state
+     *     set, or null; and the transaction as read after a failed move, or
+     *     null when there was none or it could not be read
+     */
+    private function apply(OrderTransactionEntity $orderTransaction, PaymentIntent $intent, Context $context): array
+    {
         if ($intent->hash === null) {
-            return null;
+            return [null, null];
         }
 
         $current = self::stateOf($orderTransaction);
@@ -182,11 +206,11 @@ final class PaymentStateService
                 'order_transaction_id' => $orderTransaction->getId(),
             ]);
 
-            return null;
+            return [null, null];
         }
 
         if (!in_array($current, self::OPEN_STATES, true)) {
-            return null;
+            return [null, null];
         }
 
         $target = $this->settlementPolicy->isSettled($intent)
@@ -200,11 +224,11 @@ final class PaymentStateService
          * always.
          */
         if ($target === OrderTransactionStates::STATE_PAID && $this->heldByARefund($orderTransaction, $intent)) {
-            return null;
+            return [null, null];
         }
 
         if ($current === $target) {
-            return null;
+            return [null, null];
         }
 
         if ($this->transitions->moveTo($orderTransaction->getId(), $target, self::OPEN_STATES, $context) === null) {
@@ -213,7 +237,7 @@ final class PaymentStateService
             $now = $this->orderTransactionService->getOrderTransactionById($orderTransaction->getId(), $context);
             $nowState = $now !== null ? self::stateOf($now) : null;
             if ($nowState === $target) {
-                return $target;
+                return [$target, $now];
             }
 
             // Closed since it was loaded (by the merchant, say): it keeps that state, as any closed one does.
@@ -226,7 +250,7 @@ final class PaymentStateService
                     'hash' => $intent->hash,
                 ]);
 
-                return null;
+                return [null, $now];
             }
 
             $this->logger->warning('LedgerDirect: the state machine has no transition to the state a payment calls for, state left as it is', [
@@ -236,7 +260,7 @@ final class PaymentStateService
                 'hash' => $intent->hash,
             ]);
 
-            return null;
+            return [null, $now];
         }
 
         $this->logger->info('LedgerDirect: order transaction state applied from the ledger', [
@@ -249,7 +273,7 @@ final class PaymentStateService
             'wrong_asset' => $this->settlementPolicy->isWrongAsset($intent),
         ]);
 
-        return $target;
+        return [$target, null];
     }
 
     /**

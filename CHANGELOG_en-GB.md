@@ -25,7 +25,7 @@
   Store API: `quote` and `refresh` answer 409 `LEDGER_DIRECT__REFUND_IN_PROGRESS` while the order
   waits for payment, else 410 as before; `check` answers payment status schema 2, state `refund`
   (`open` or `executed`) with what arrived, and a `redirect` while the order waits.
-- Needs `hardcastle/ledger-direct-core` 0.14.
+- Needs `hardcastle/ledger-direct-core` 0.14.1.
 - In preparation for refunds, the order's "Received payments" card says for each payment what went
   back, what is asked for and what can still go back, and lists its refunds. "Pay back" (for users who
   may edit orders) asks for the amount, shows the refund before it is created, and asks whether the
