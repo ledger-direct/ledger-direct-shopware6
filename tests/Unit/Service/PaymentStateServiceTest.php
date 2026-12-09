@@ -37,8 +37,10 @@ class PaymentStateServiceTest extends TestCase
 
     private const TX_ID = 'order-transaction-id';
 
+    /** @var OrderTransactionStateHandler&Mockery\MockInterface */
     private OrderTransactionStateHandler $stateHandler;
 
+    /** @var OrderTransactionService&Mockery\MockInterface */
     private OrderTransactionService $orderTransactionService;
 
     private Context $context;
@@ -50,8 +52,12 @@ class PaymentStateServiceTest extends TestCase
 
     protected function setUp(): void
     {
-        $this->stateHandler = Mockery::mock(OrderTransactionStateHandler::class);
-        $this->orderTransactionService = Mockery::mock(OrderTransactionService::class);
+        /** @var OrderTransactionStateHandler&Mockery\MockInterface $stateHandler */
+        $stateHandler = Mockery::mock(OrderTransactionStateHandler::class);
+        $this->stateHandler = $stateHandler;
+        /** @var OrderTransactionService&Mockery\MockInterface $orderTransactionService */
+        $orderTransactionService = Mockery::mock(OrderTransactionService::class);
+        $this->orderTransactionService = $orderTransactionService;
         // The record on the transaction before the ledger is asked: nothing has arrived yet.
         $this->orderTransactionService->shouldReceive('readPaymentIntent')->andReturn(self::quote())->byDefault();
         $this->context = new Context(new SystemSource());
@@ -153,6 +159,7 @@ class PaymentStateServiceTest extends TestCase
     {
         $this->stateHandler->shouldReceive('paid')->never();
 
+        /** @var OrderTransactionEntity&Mockery\MockInterface $transaction */
         $transaction = Mockery::mock(OrderTransactionEntity::class);
         $transaction->shouldReceive('getId')->andReturn(self::TX_ID);
         $transaction->shouldReceive('getStateMachineState')->andReturn(null);
@@ -505,6 +512,7 @@ class PaymentStateServiceTest extends TestCase
         $stateEntity = new StateMachineStateEntity();
         $stateEntity->setTechnicalName($state);
 
+        /** @var OrderTransactionEntity&Mockery\MockInterface $transaction */
         $transaction = Mockery::mock(OrderTransactionEntity::class);
         $transaction->shouldReceive('getId')->andReturn(self::TX_ID);
         $transaction->shouldReceive('getStateMachineState')->andReturn($stateEntity);

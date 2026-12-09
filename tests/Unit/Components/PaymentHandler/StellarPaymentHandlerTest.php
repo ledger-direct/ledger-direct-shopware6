@@ -35,10 +35,13 @@ class StellarPaymentHandlerTest extends TestCase
 
     private const TX_ID = 'order-transaction-id';
 
+    /** @var RouterInterface&Mockery\MockInterface */
     private RouterInterface $router;
 
+    /** @var OrderTransactionStateHandler&Mockery\MockInterface */
     private OrderTransactionStateHandler $stateHandler;
 
+    /** @var OrderTransactionService&Mockery\MockInterface */
     private OrderTransactionService $transactionService;
 
     private StellarPaymentHandler $handler;
@@ -47,9 +50,15 @@ class StellarPaymentHandlerTest extends TestCase
 
     protected function setUp(): void
     {
-        $this->router = Mockery::mock(RouterInterface::class);
-        $this->stateHandler = Mockery::mock(OrderTransactionStateHandler::class);
-        $this->transactionService = Mockery::mock(OrderTransactionService::class);
+        /** @var RouterInterface&Mockery\MockInterface $router */
+        $router = Mockery::mock(RouterInterface::class);
+        $this->router = $router;
+        /** @var OrderTransactionStateHandler&Mockery\MockInterface $stateHandler */
+        $stateHandler = Mockery::mock(OrderTransactionStateHandler::class);
+        $this->stateHandler = $stateHandler;
+        /** @var OrderTransactionService&Mockery\MockInterface $transactionService */
+        $transactionService = Mockery::mock(OrderTransactionService::class);
+        $this->transactionService = $transactionService;
 
         $this->handler = new StellarPaymentHandler($this->router, $this->transactionService, $this->paymentStateService(), new HeadlessTargets(ConfigurationServiceMock::createInstance([])));
         $this->context = new Context(new SystemSource());

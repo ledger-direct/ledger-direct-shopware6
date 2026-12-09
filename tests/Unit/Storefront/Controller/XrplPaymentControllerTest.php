@@ -78,6 +78,7 @@ class XrplPaymentControllerTest extends TestCase
      */
     public function testARefreshWithoutAPriceGoesBackToTheExpiredPageWithANotice(): void
     {
+        /** @var OrderTransactionService&\Mockery\MockInterface $orderTransactionService */
         $orderTransactionService = Mockery::mock(OrderTransactionService::class);
         $expired = PaymentIntent::quote(
             type: 'xrp-payment',

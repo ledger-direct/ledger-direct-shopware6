@@ -236,8 +236,6 @@ class RefundBookingTest extends TestCase
         $paymentState = $this->getContainer()->get(PaymentStateService::class);
         $service = $this->getContainer()->get(OrderTransactionService::class);
         $context = Context::createCLIContext();
-        $connection = $this->getContainer()->get(Connection::class);
-        $told = static fn (): array => $connection->fetchAllAssociative('SELECT * FROM `notification` WHERE `message` LIKE :hash', ['hash' => '%' . $topUp . '%']);
 
         foreach ([1, 2] as $_) {
             $orderTransaction = $service->getOrderTransactionById($orderTransactionId, $context);
@@ -246,7 +244,7 @@ class RefundBookingTest extends TestCase
         }
 
         $this->assertSame('paid_partially', $this->stateOf($orderTransactionId));
-        $this->assertSame([], $told(), 'matching reports nothing of its own');
+        $this->assertSame([], $this->notificationsNaming($topUp), 'matching reports nothing of its own');
 
         $facade = $this->facade();
         $followedUp = $facade->followedUpOrders($context);
@@ -256,15 +254,15 @@ class RefundBookingTest extends TestCase
         $this->assertSame(1, $facade->lookForPaymentsAfter($ours));
         $this->assertSame(0, $facade->lookForPaymentsAfter($ours), 'recorded once on the refund, told once');
 
-        $this->assertCount(1, $told());
+        $this->assertCount(1, $this->notificationsNaming($topUp));
         $this->assertSame(
             'LedgerDirect: a payment arrived for order ' . $orderNumber . ' after a refund of its money was created (' . RefundFinding::PAYMENT_AFTER_REFUND . ', ' . $topUp . '). Open the order to see what arrived.',
-            $told()[0]['message']
+            $this->notificationsNaming($topUp)[0]['message']
         );
-        $this->assertSame(['order:read'], json_decode((string) $told()[0]['required_privileges'], true));
+        $this->assertSame(['order:read'], json_decode((string) $this->notificationsNaming($topUp)[0]['required_privileges'], true));
         $this->assertSame([RefundFinding::PAYMENT_AFTER_REFUND], array_map(
             static fn (RefundFinding $finding): string => $finding->code,
-            $this->getContainer()->get(DbalRefundRepository::class)->find($refund->id)?->findings ?? []
+            $this->getContainer()->get(DbalRefundRepository::class)->find($refund->id)->findings ?? []
         ));
 
         $this->assertTrue($facade->cancel($refund)->refund?->isCancelled());
@@ -517,6 +515,19 @@ class RefundBookingTest extends TestCase
             (string) (int) round((float) $refund->amount->value * 1_000_000),
             $this->node->validatedLedger - 5,
             invoiceId: $refund->reference
+        );
+    }
+
+    /**
+     * @return list<array<string, mixed>> the administration notifications whose message names $hash, as the database holds them now
+     *
+     * @phpstan-impure
+     */
+    private function notificationsNaming(string $hash): array
+    {
+        return $this->getContainer()->get(Connection::class)->fetchAllAssociative(
+            'SELECT * FROM `notification` WHERE `message` LIKE :hash',
+            ['hash' => '%' . $hash . '%']
         );
     }
 

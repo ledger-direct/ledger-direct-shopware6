@@ -32,8 +32,10 @@ class RlusdPaymentHandlerTest extends TestCase
     /** The quoted token: on-ledger currency code and issuer from the core's registry (testnet). */
     private const TOKEN = ['currency' => '524C555344000000000000000000000000000000', 'issuer' => 'rQhWct2fv4Vc4KRjRgMrxa8xPN9Zx9iLKV'];
 
+    /** @var OrderTransactionStateHandler&Mockery\MockInterface */
     private OrderTransactionStateHandler $stateHandler;
 
+    /** @var OrderTransactionService&Mockery\MockInterface */
     private OrderTransactionService $transactionService;
 
     private RlusdPaymentHandler $handler;
@@ -42,9 +44,14 @@ class RlusdPaymentHandlerTest extends TestCase
 
     protected function setUp(): void
     {
+        /** @var RouterInterface&Mockery\MockInterface $router */
         $router = Mockery::mock(RouterInterface::class);
-        $this->stateHandler = Mockery::mock(OrderTransactionStateHandler::class);
-        $this->transactionService = Mockery::mock(OrderTransactionService::class);
+        /** @var OrderTransactionStateHandler&Mockery\MockInterface $stateHandler */
+        $stateHandler = Mockery::mock(OrderTransactionStateHandler::class);
+        $this->stateHandler = $stateHandler;
+        /** @var OrderTransactionService&Mockery\MockInterface $transactionService */
+        $transactionService = Mockery::mock(OrderTransactionService::class);
+        $this->transactionService = $transactionService;
 
         $this->handler = new RlusdPaymentHandler($router, $this->transactionService, $this->paymentStateService(), new HeadlessTargets(ConfigurationServiceMock::createInstance([])));
         $this->context = new Context(new SystemSource());

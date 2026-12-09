@@ -28,6 +28,7 @@ class PaymentInfoControllerTest extends TestCase
 
     private const TX_ID = '0190c1d8a0e24c2b9c1e1a7b1d2e3f40';
 
+    /** @var OrderTransactionService&Mockery\MockInterface */
     private OrderTransactionService $orderTransactionService;
 
     private Context $context;
@@ -37,7 +38,9 @@ class PaymentInfoControllerTest extends TestCase
 
     protected function setUp(): void
     {
-        $this->orderTransactionService = Mockery::mock(OrderTransactionService::class);
+        /** @var OrderTransactionService&Mockery\MockInterface $orderTransactionService */
+        $orderTransactionService = Mockery::mock(OrderTransactionService::class);
+        $this->orderTransactionService = $orderTransactionService;
         $this->context = Context::createDefaultContext();
         $this->refunds = RefundStack::none();
     }
