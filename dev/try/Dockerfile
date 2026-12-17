@@ -16,7 +16,7 @@
 
 # Base images by tag and digest, written out in the FROM lines: Dependabot (docker) keeps them
 # current only there. The base.name label below repeats the tag.
-FROM dockware/shopware:6.7.16.2@sha256:958c8fc15dc1ac5dda825d79d58f57ab8c5f08223932f2f5ecca4957ba33d907
+FROM dockware/shopware:6.7.17.0@sha256:2f0b7f7ccc0eb67849e4ee035e6cb184ec9dae93ce6936750c40d58ff9a4d274
 ARG LD_VERSION=dev
 # gmp for the wallet tool's signing (hardcastle/xrpl_php), for the PHP version the image runs.
 RUN sudo apt-get update -qq \
