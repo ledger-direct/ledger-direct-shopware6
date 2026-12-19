@@ -54,14 +54,4 @@ class Fixtures
             'LedgerDirect.config.xahauTestnetDestinationAccount' => self::XAHAU_ACCOUNT,
         ];
     }
-
-    public static function getStaticXrplClientConfiguration(): array
-    {
-        return [
-            'network' => 'testnet',
-            'server' => 'wss://s.altnet.rippletest.net:51233',
-            'address' => 'rHb9CJAWyB4rj91VRWn96DkukG4bwdtyTh',
-            'secret' => 'snoPBrXtMeMyMHUVTgbuqAfg1SUTb',
-        ];
-    }
 }
