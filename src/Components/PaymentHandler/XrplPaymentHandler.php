@@ -3,7 +3,7 @@
 namespace Hardcastle\LedgerDirect\Components\PaymentHandler;
 
 /**
- * The payment handler of every XRP Ledger payment method — XRP, RLUSD, USDC.
+ * The payment handler of every XRP Ledger payment method — XRP, RLUSD, USDC, EURGH.
  * Which asset an order is quoted in is the payment method's business
  * (PaymentMethodInstaller::chainAndAssetFor()), not the handler's; all
  * behaviour lives in {@see AbstractLedgerDirectPaymentHandler}. One handler

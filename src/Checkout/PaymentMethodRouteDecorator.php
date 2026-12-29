@@ -17,10 +17,12 @@ use Throwable;
 /**
  * A LedgerDirect payment method is offered only while its chain is switched
  * on, has a receiving account, and the asset is enabled — the same question
- * the core asks before it quotes (ConfigProviderInterface::isAssetEnabled()) —
- * and while the receiving account can take the asset (the core's
- * ReceivingAccountCheck::offers(): a trust line for a token, an account that
- * exists on Stellar, and so on; INVARIANTS.md, "Receiving account").
+ * the core asks before it quotes (ConfigProviderInterface::isAssetEnabled());
+ * while the core has a price for the asset in the shop's current currency
+ * (AssetDescriptor::quotableIn(): EURGH in euros only); and while the receiving
+ * account can take the asset (the core's ReceivingAccountCheck::offers(): a trust
+ * line for a token, an account that exists on Stellar, and so on; INVARIANTS.md,
+ * "Receiving account").
  * Asked here, at the list of payment methods, it keeps a method nobody could
  * pay out of the checkout instead of failing after the order exists — on the
  * testnet a shop offered RLUSD to an account without a trust line and the
@@ -48,7 +50,7 @@ class PaymentMethodRouteDecorator extends AbstractPaymentMethodRoute
     public function load(Request $request, SalesChannelContext $context, Criteria $criteria): PaymentMethodRouteResponse
     {
         $response = $this->decorated->load($request, $context, $criteria);
-        $methods = $response->getPaymentMethods()->filter(fn (PaymentMethodEntity $method): bool => $this->isOffered($method));
+        $methods = $response->getPaymentMethods()->filter(fn (PaymentMethodEntity $method): bool => $this->isOffered($method, $context));
 
         // The response wraps an EntitySearchResult that carries the elements and the
         // total of its own, next to the entity collection: the Store API serialises
@@ -63,7 +65,7 @@ class PaymentMethodRouteDecorator extends AbstractPaymentMethodRoute
         return $response;
     }
 
-    private function isOffered(PaymentMethodEntity $method): bool
+    private function isOffered(PaymentMethodEntity $method, SalesChannelContext $context): bool
     {
         $chainAndAsset = PaymentMethodInstaller::chainAndAssetFor($method->getId());
 
@@ -74,6 +76,13 @@ class PaymentMethodRouteDecorator extends AbstractPaymentMethodRoute
         [$chain, $asset] = $chainAndAsset;
 
         if (!$this->configProvider->isAssetEnabled($chain->chain, $asset->code)) {
+            return false;
+        }
+
+        // Before the account is looked at: an asset nobody can quote needs no request to a node. The
+        // storefront switches the context to an order's currency before it lists methods to pay that
+        // order with; where the two differ (the Store API), the quote itself refuses.
+        if (!$asset->quotableIn($context->getCurrency()->getIsoCode())) {
             return false;
         }
 

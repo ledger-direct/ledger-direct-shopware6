@@ -28,6 +28,7 @@ use Shopware\Core\Checkout\Payment\SalesChannel\PaymentMethodRouteResponse;
 use Shopware\Core\Framework\Context;
 use Shopware\Core\Framework\DataAbstractionLayer\Search\Criteria;
 use Shopware\Core\Framework\DataAbstractionLayer\Search\EntitySearchResult;
+use Shopware\Core\System\Currency\CurrencyEntity;
 use Shopware\Core\System\SalesChannel\SalesChannelContext;
 use Symfony\Component\HttpFoundation\Request;
 
@@ -49,6 +50,9 @@ class PaymentMethodRouteDecoratorTest extends TestCase
 
     /** @var list<array{account: string, asset: string, network: string}> */
     private array $xrplAsked = [];
+
+    /** The currency the shop shows prices in, or the order's when an order is paid again. */
+    private string $currency = 'EUR';
 
     private ?\Throwable $xrplThrows = null;
 
@@ -77,7 +81,7 @@ class PaymentMethodRouteDecoratorTest extends TestCase
         $configuration = Fixtures::getStaticConfiguration();
         $this->load($configuration);
 
-        $this->assertSame(['XRP', 'RLUSD'], array_column($this->xrplAsked, 'asset'), 'USDC is switched off: not even asked');
+        $this->assertSame(['XRP', 'RLUSD'], array_column($this->xrplAsked, 'asset'), 'USDC and EURGH are switched off: not even asked');
         $this->assertSame([$configuration['LedgerDirect.config.xrplTestnetDestinationAccount']], array_values(array_unique(array_column($this->xrplAsked, 'account'))));
         $this->assertSame(['testnet'], array_values(array_unique(array_column($this->xrplAsked, 'network'))));
     }
@@ -120,6 +124,54 @@ class PaymentMethodRouteDecoratorTest extends TestCase
             [PaymentMethodInstaller::XRP_PAYMENT_ID, PaymentMethodInstaller::RLUSD_PAYMENT_ID, self::OTHER_METHOD],
             array_values($methods->getIds())
         );
+    }
+
+    /**
+     * EURGH has a price in euros only (AssetDescriptor::quotableIn()). In another currency it is
+     * left out before the receiving account is asked about it; every other method stays.
+     */
+    public function testAnAssetWithoutAPriceInTheShopsCurrencyIsNotOffered(): void
+    {
+        $onXrpl = PaymentMethodInstaller::paymentMethodIdFor('xrpl-eurgh-payment');
+        $onXahau = PaymentMethodInstaller::paymentMethodIdFor('xahau-eurgh-payment');
+        $xah = PaymentMethodInstaller::paymentMethodIdFor('xahau-xah-payment');
+        $others = [PaymentMethodInstaller::XRP_PAYMENT_ID, PaymentMethodInstaller::RLUSD_PAYMENT_ID, $xah, self::OTHER_METHOD];
+
+        $ids = array_values($this->load(Fixtures::getStaticEurghConfiguration())->getIds());
+        $this->assertSame([PaymentMethodInstaller::XRP_PAYMENT_ID, PaymentMethodInstaller::RLUSD_PAYMENT_ID, $onXrpl, $xah, $onXahau, self::OTHER_METHOD], $ids);
+
+        foreach (['USD', 'CHF', 'GBP'] as $currency) {
+            $this->currency = $currency;
+            $this->xrplAsked = [];
+            $this->assertSame($others, array_values($this->load(Fixtures::getStaticEurghConfiguration())->getIds()), $currency);
+            $this->assertNotContains('EURGH', array_column($this->xrplAsked, 'asset'), $currency);
+        }
+    }
+
+    /** Each chain has a switch of its own, and an account whose trust line is asked for on that chain. */
+    public function testEurghFollowsEachChainsSwitchAndAccount(): void
+    {
+        $onXrpl = PaymentMethodInstaller::paymentMethodIdFor('xrpl-eurgh-payment');
+        $onXahau = PaymentMethodInstaller::paymentMethodIdFor('xahau-eurgh-payment');
+        $configuration = Fixtures::getStaticEurghConfiguration();
+
+        $ids = $this->load(['LedgerDirect.config.xrplIsEurghEnabled' => false] + $configuration)->getIds();
+        $this->assertNotContains($onXrpl, $ids);
+        $this->assertContains($onXahau, $ids);
+
+        $ids = $this->load(['LedgerDirect.config.xahauIsEurghEnabled' => false] + $configuration)->getIds();
+        $this->assertContains($onXrpl, $ids);
+        $this->assertNotContains($onXahau, $ids);
+
+        $this->xrplAsked = [];
+        $this->load($configuration);
+        $accounts = array_column(array_filter($this->xrplAsked, static fn (array $asked): bool => $asked['asset'] === 'EURGH'), 'account');
+        $this->assertSame([$configuration['LedgerDirect.config.xrplTestnetDestinationAccount'], Fixtures::XAHAU_ACCOUNT], $accounts);
+
+        $this->xrplDenies = ['EURGH'];
+        $ids = $this->load($configuration)->getIds();
+        $this->assertNotContains($onXrpl, $ids, 'no trust line');
+        $this->assertNotContains($onXahau, $ids, 'no trust line');
     }
 
     public function testAChainSwitchedOffTakesAllItsMethodsOut(): void
@@ -178,17 +230,23 @@ class PaymentMethodRouteDecoratorTest extends TestCase
             $this->method(PaymentMethodInstaller::XRP_PAYMENT_ID),
             $this->method(PaymentMethodInstaller::RLUSD_PAYMENT_ID),
             $this->method(PaymentMethodInstaller::USDC_PAYMENT_ID),
+            $this->method(PaymentMethodInstaller::paymentMethodIdFor('xrpl-eurgh-payment')),
+            $this->method(PaymentMethodInstaller::paymentMethodIdFor('xahau-xah-payment')),
+            $this->method(PaymentMethodInstaller::paymentMethodIdFor('xahau-eurgh-payment')),
             $this->method(PaymentMethodInstaller::paymentMethodIdFor('stellar-xlm-payment')),
             $this->method(PaymentMethodInstaller::paymentMethodIdFor('stellar-usdc-payment')),
             $this->method(self::OTHER_METHOD),
         ]);
-        $response = new PaymentMethodRouteResponse(new EntitySearchResult('payment_method', 6, $collection, null, new Criteria(), Context::createDefaultContext()));
+        $response = new PaymentMethodRouteResponse(new EntitySearchResult('payment_method', $collection->count(), $collection, null, new Criteria(), Context::createDefaultContext()));
 
         /** @var AbstractPaymentMethodRoute&MockInterface $inner */
         $inner = Mockery::mock(AbstractPaymentMethodRoute::class);
         $inner->shouldReceive('load')->once()->andReturn($response);
         /** @var SalesChannelContext&MockInterface $salesChannelContext */
         $salesChannelContext = Mockery::mock(SalesChannelContext::class);
+        $currency = new CurrencyEntity();
+        $currency->setIsoCode($this->currency);
+        $salesChannelContext->shouldReceive('getCurrency')->andReturn($currency);
 
         // Stellar: the real inspector over the core's fake HTTP client, with a cache per checkout
         // as in the shop, so XLM and USDC share one Horizon read. XRPL and Xahau: a stub.

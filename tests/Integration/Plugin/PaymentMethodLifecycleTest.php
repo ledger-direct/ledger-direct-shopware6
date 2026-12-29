@@ -33,7 +33,7 @@ class PaymentMethodLifecycleTest extends TestCase
 {
     use IntegrationTestBehaviour; // wraps each test in a rolled-back DB transaction
 
-    private const RELEASED = ['ledgerdirect_xahau_xah', 'ledgerdirect_xrpl_rlusd', 'ledgerdirect_xrpl_usdc', 'ledgerdirect_xrpl_xrp'];
+    private const RELEASED = ['ledgerdirect_xahau_eurgh', 'ledgerdirect_xahau_xah', 'ledgerdirect_xrpl_eurgh', 'ledgerdirect_xrpl_rlusd', 'ledgerdirect_xrpl_usdc', 'ledgerdirect_xrpl_xrp'];
 
     private const STELLAR = ['ledgerdirect_stellar_eurc', 'ledgerdirect_stellar_usdc', 'ledgerdirect_stellar_xlm'];
 
@@ -139,7 +139,7 @@ class PaymentMethodLifecycleTest extends TestCase
         $this->plugin->update(new UpdateContext($this->plugin, Context::createDefaultContext(), '6.7.0.0', '1.0.0', $this->migrations(), '1.0.1'));
 
         $this->assertSame(
-            ['ledgerdirect_xahau_xah' => true, 'ledgerdirect_xrpl_rlusd' => true, 'ledgerdirect_xrpl_usdc' => false, 'ledgerdirect_xrpl_xrp' => true],
+            array_replace(array_fill_keys(self::RELEASED, true), ['ledgerdirect_xrpl_usdc' => false]),
             $this->active()
         );
     }

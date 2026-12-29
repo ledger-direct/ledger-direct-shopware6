@@ -231,7 +231,7 @@
                     },
                     "base_asset": {
                         "type": "string",
-                        "description": "XRP, RLUSD, USDC, XLM, EURC"
+                        "description": "XRP, RLUSD, USDC, EURGH, XLM, EURC, XAH"
                     },
                     "amount_requested": {
                         "description": "A number for a native asset; for a token an object with currency, issuer and value",
@@ -431,7 +431,7 @@
                     },
                     "mode": {
                         "type": "string",
-                        "description": "The asset code in lower case (xrp, rlusd, usdc, xlm, eurc, xah)"
+                        "description": "The asset code in lower case (xrp, rlusd, usdc, eurgh, xlm, eurc, xah)"
                     },
                     "assetLabel": {
                         "type": "string",

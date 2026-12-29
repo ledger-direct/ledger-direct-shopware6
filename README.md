@@ -149,11 +149,12 @@ code, the same one Shopware uses for its guest order links, and no login is requ
 - Shopware 6.6.5 or newer, or 6.7
 - PHP 8.2 or newer, with the XMLWriter extension (on in a default PHP build), which the QR code
   of the payment page is drawn with
-- An XRP Ledger account. Accepting RLUSD or USDC additionally requires a **trustline** to the
+- An XRP Ledger account. Accepting RLUSD, USDC or EURGH additionally requires a **trustline** to the
   respective issuer on that account, or payments will fail on the ledger.
 - For the Stellar preview (see Configuration): a Stellar account, with a trust line to Circle's
   issuer for USDC or EURC.
-- For Xahau: a Xahau account, best one of its own (see Configuration).
+- For Xahau: a Xahau account, best one of its own (see Configuration), with a trustline of its own
+  for EURGH.
 
 ## Installation
 
@@ -218,20 +219,21 @@ Settings → Extensions → My extensions → LedgerDirect → Configure. One ca
 | Accept payments on the XRP Ledger | The chain as a whole. Off, none of its payment methods is offered at checkout. On for every installation that has a receiving address configured. |
 | Use testnet | On by default. The receiving address must belong to the selected network. |
 | Merchant wallet address, mainnet and testnet | The shop's receiving account on each network; the one for the selected network is used. Checked when saved: an address that is not an XRPL account is refused. |
-| Enable RLUSD payments, Enable USDC payments | Whether the stablecoin payment methods are offered; the receiving account needs the trustline first. XRP needs no switch. |
+| Enable RLUSD payments, Enable USDC payments, Enable EURGH payments | Whether the stablecoin payment methods are offered; the receiving account needs the trustline first. EURGH only for orders in euros (see [EURGH](#eurgh)). XRP needs no switch. |
 | Quote validity in seconds | How long a quoted amount stays fixed, on every chain. Default 300. |
 
 **LedgerDirect – Xahau**
 
 [Xahau](https://xahau.network) speaks the XRP Ledger's protocol on a network of its own, with XAH as
-its native asset. Its payment method is created with the plugin like the XRP Ledger's; the card's
+its native asset. Its payment methods are created with the plugin like the XRP Ledger's; the card's
 switch is off by default, so nothing is offered until a merchant turns it on.
 
 | Setting | |
 |---|---|
-| Accept payments on Xahau | Off by default. On, with a receiving account, XAH is offered. |
+| Accept payments on Xahau | Off by default. On, with a receiving account, XAH is offered, and EURGH once its switch below is on and the receiving account has a trustline to the issuer. |
 | Use testnet | On by default. |
 | Receiving account, mainnet and testnet | The address of your Xahau account (`r…`). Checked when saved. |
+| Enable EURGH payments | Whether EURGH is offered on Xahau; only for orders in euros (see [EURGH](#eurgh)). |
 
 Use an account of its own for Xahau. An address has the same form on Xahau and on the XRP Ledger, and
 the same keys open the same address on both, so the plugin cannot tell from an address which network
@@ -286,6 +288,20 @@ The scheduled task `ledger_direct.settle_open_transactions` runs every five minu
 message queue, so a worker (`messenger:consume` or the admin worker) has to be running. Without it,
 a customer who closes the payment page before their transaction confirms is only settled the next
 time someone visits their payment page.
+
+### EURGH
+
+EURGH is a euro stablecoin issued by GateHub, on the XRP Ledger and on Xahau. One EURGH counts as one euro.
+
+- **The receiving account needs a trustline to the issuer**, on each chain you take EURGH on: the one on the
+  XRP Ledger does not count on Xahau. Until it is there, the payment method is not offered, and the
+  configuration names the issuer's address under the receiving account.
+- **Only for orders in euros.** EURGH has a price in euros and in no other currency, so a shop in another
+  currency does not offer it, and neither does one whose customer switched to another currency.
+- **Changing EURGH back into euros:** see GateHub.
+
+After an update the EURGH payment methods exist but are switched off, as every new payment method is; switch
+them on under Settings → Shop → Payment methods.
 
 ### Setting up WalletConnect
 
