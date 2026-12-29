@@ -135,6 +135,9 @@ jobs:
           # loop) fails loudly instead of emptying the CI wallet. No other asset gets anything.
           LD_E2E_MAX_PAYMENT: '5'
           LD_E2E_RUN_BUDGET: XRP=15,RLUSD=5,USDC=5
+          # A run with refund cases ("all", "refund") is under this budget instead, PS cases included.
+          # Measuring value; replaced by what the run spends plus a margin.
+          LD_E2E_REFUND_RUN_BUDGET: XRP=100,RLUSD=20,USDC=20
           CASES: ${{ github.event_name == 'schedule' && 'all' || inputs.cases || 'testnet' }}
         run: node dist/cli.js run --target "$TARGET" --try --cases "$CASES" --report out/report.json
 
@@ -161,6 +164,8 @@ jobs:
           LD_E2E_SHOPWARE_TEST_PRODUCT: ledger-direct-demo
           LD_E2E_MAX_PAYMENT: '250'
           LD_E2E_RUN_BUDGET: XAH=1500
+          # Measuring value for a run with refund cases; replaced by what the run spends plus a margin.
+          LD_E2E_REFUND_RUN_BUDGET: XAH=4000
           CASES: ${{ inputs.cases || 'testnet' }}
         run: >
           node dist/cli.js --chain XAHAU run --target "$TARGET" --base-url http://localhost:8091
