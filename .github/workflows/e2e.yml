@@ -141,18 +141,19 @@ jobs:
           CASES: ${{ github.event_name == 'schedule' && 'all' || inputs.cases || 'testnet' }}
         run: node dist/cli.js run --target "$TARGET" --try --cases "$CASES" --report out/report.json
 
-      # Xahau: the treasury holds XAH alone and the faucet is its only source; a run spends about 700
-      # XAH on the 1-euro article and gets them back, so this rarely asks the faucet either.
+      # Xahau: XAH comes from the faucet alone; a run spends about 700 XAH on the 1-euro article and
+      # gets them back, so this rarely asks the faucet either. EURGH has no faucet and nobody sells
+      # it on the testnet: a shortfall is named here and sent to the treasury by hand.
       - name: Check the Xahau treasury
         if: ${{ !cancelled() }}
         working-directory: e2e
         env:
           LEDGERDIRECT_TESTNET_XAHAU_TREASURY_SEED: ${{ secrets.LEDGERDIRECT_CI_XAHAU_TREASURY_SEED }}
-        run: node dist/cli.js --chain XAHAU wallet ensure --xrp 800
+        run: node dist/cli.js --chain XAHAU wallet ensure --xrp 800 --eurgh 5
 
       # The same shop, now on Xahau: `--try` knows the XRP Ledger only (it puts the stack's own XRPL
       # account back), so the stack is named by its preset values. PS-04 is skipped on Xahau, which
-      # has no issued asset to pay a token order in. The XAH cap: about 110 XAH buy the 1-euro article.
+      # has one issued asset and not two. The XAH cap: about 110 XAH buy the 1-euro article.
       - name: Run the case catalogue on Xahau
         if: ${{ !cancelled() }}
         working-directory: e2e
@@ -164,8 +165,9 @@ jobs:
           LD_E2E_SHOPWARE_TEST_PRODUCT: ledger-direct-demo
           LD_E2E_MAX_PAYMENT: '250'
           LD_E2E_RUN_BUDGET: XAH=1500
-          # A run with refund cases spends about 2000 XAH, the merchant's refunds counted.
-          LD_E2E_REFUND_RUN_BUDGET: XAH=4000
+          # A run with refund cases spends about 2000 XAH, the merchant's refunds counted, and RF-05
+          # pays its order in EURGH, by way of the case's own account.
+          LD_E2E_REFUND_RUN_BUDGET: XAH=4000,EURGH=5
           CASES: ${{ inputs.cases || 'testnet' }}
         run: >
           node dist/cli.js --chain XAHAU run --target "$TARGET" --base-url http://localhost:8091
