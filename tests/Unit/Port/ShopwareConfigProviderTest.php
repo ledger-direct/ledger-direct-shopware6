@@ -101,7 +101,7 @@ class ShopwareConfigProviderTest extends TestCase
         $this->assertSame('GCGEFYLIJXTISHBB3LENEJNGDBU7XHEI4F2PTLY4OSZ5Q5YF7ZWVNQIA', $provider->getDestinationAccount('STELLAR'));
         $this->assertTrue($provider->isAssetEnabled('STELLAR', 'XLM'), 'native: on with the chain');
         $this->assertFalse($provider->isAssetEnabled('STELLAR', 'USDC'), 'toggle off');
-        $this->assertTrue($provider->isAssetEnabled('STELLAR', 'EURC'), 'toggle never stored: on');
+        $this->assertFalse($provider->isAssetEnabled('STELLAR', 'EURC'), 'toggle never stored: off');
         $this->assertFalse($provider->isAssetEnabled('STELLAR', 'RLUSD'), 'not a Stellar asset');
         $this->assertSame('rpgmK4KczivhfUv4iLLgFRANGE4gmyTgnr', $provider->getDestinationAccount('XRPL'), 'the other chain is untouched');
     }
@@ -129,11 +129,11 @@ class ShopwareConfigProviderTest extends TestCase
     }
 
     /**
-     * Xahau's card has no asset toggles: XAH is the native asset and on with
-     * the chain. An XRPL asset is not a Xahau one, although the address
-     * format is the same.
+     * XAH is the native asset and on with the chain; EURGH has a switch on
+     * Xahau's card, apart from the XRP Ledger's. An XRPL asset is not a
+     * Xahau one, although the address format is the same.
      */
-    public function testXahauIsAnsweredFromItsOwnCardAndOffersXahOnly(): void
+    public function testXahauIsAnsweredFromItsOwnCard(): void
     {
         $provider = new ShopwareConfigProvider(ConfigurationServiceMock::createInstance(Fixtures::getStaticXahauConfiguration()));
 
@@ -142,6 +142,16 @@ class ShopwareConfigProviderTest extends TestCase
         $this->assertTrue($provider->isAssetEnabled('XAHAU', 'XAH'));
         $this->assertFalse($provider->isAssetEnabled('XAHAU', 'XRP'), 'not a Xahau asset');
         $this->assertFalse($provider->isAssetEnabled('XAHAU', 'RLUSD'), 'not a Xahau asset');
+
+        $unset = Fixtures::getStaticXahauConfiguration();
+        unset($unset['LedgerDirect.config.xahauIsEurghEnabled']);
+        $this->assertFalse((new ShopwareConfigProvider(ConfigurationServiceMock::createInstance($unset)))->isAssetEnabled('XAHAU', 'EURGH'), 'off until the merchant switches it on');
+
+        $withoutEurgh = new ShopwareConfigProvider(ConfigurationServiceMock::createInstance(
+            ['LedgerDirect.config.xahauIsEurghEnabled' => false] + Fixtures::getStaticEurghConfiguration()
+        ));
+        $this->assertFalse($withoutEurgh->isAssetEnabled('XAHAU', 'EURGH'));
+        $this->assertTrue($withoutEurgh->isAssetEnabled('XRPL', 'EURGH'), 'the XRP Ledger has its own switch');
         $this->assertSame('rpgmK4KczivhfUv4iLLgFRANGE4gmyTgnr', $provider->getDestinationAccount('XRPL'), 'the other chain is untouched');
 
         $off = new ShopwareConfigProvider(ConfigurationServiceMock::createInstance(

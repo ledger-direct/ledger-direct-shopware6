@@ -34,23 +34,23 @@ docker compose up -d --wait        # first start builds and sets up the shop: ab
    and offers three hand-painted **miniatures** (2–4 EUR). They are demo articles, nothing is sold or
    shipped; their pictures and texts are not under the MIT licence, see
    [`dev/try/catalog/NOTICE.md`](dev/try/catalog/NOTICE.md). Put one in the cart and check out as a
-   guest with *XRP on XRPL*, *RLUSD*, *USDC* or *XAH*.
+   guest with *XRP on XRP Ledger*, *RLUSD*, *USDC*, *EURGH* or *XAH*.
 2. The payment page shows the amount, the receiving account and the destination tag. Pay it from a
    testnet wallet — [Xaman](https://xaman.app/) in testnet mode or [Crossmark](https://crossmark.io/)
    — funded from the [XRP Testnet faucet](https://xrpl.org/xrp-testnet-faucet.html); RLUSD and USDC
    come from the [RLUSD faucet](https://tryrlusd.com/) and the [Circle faucet](https://faucet.circle.com/);
    XAH from the Xahau testnet faucet at [xahau-test.net](https://xahau-test.net/), with the wallet
-   switched to the Xahau testnet. Send the amount exactly as shown, **with the destination tag**, or
+   switched to the Xahau testnet. For testnet EURGH we know of no faucet. Send the amount exactly as shown, **with the destination tag**, or
    connect the wallet with the buttons on the page.
 3. The page notices the payment within seconds and moves on to the order; the order's payment is
    *Paid* in the administration at http://localhost:8091/admin (demo login `demo` /
    `demo-ledgerdirect-1` — a local demo login, never reuse it).
 
 On its first start the shop creates its own testnet wallet from the faucet and sets the trust lines
-to the RLUSD and USDC issuers on it, so all three assets can be paid right away (`docker compose logs
+to the RLUSD, USDC and EURGH issuers on it, so all four assets can be paid right away (`docker compose logs
 shopware` names the address). A stablecoin whose issuer is not on the testnet, as
-happens for a while after a testnet reset, stays off by itself: the log names it, the other one is
-offered, and the next start tries again. XAH goes to a second account that the shop makes and funds on the
+happens for a while after a testnet reset, stays off by itself: the log names it, the others are
+offered, and the next start tries again. XAH and EURGH on Xahau go to a second account that the shop makes and funds on the
 Xahau testnet: one account per chain, because the same address is a different account there. The
 seeds stay in the stack's volume, testnet only. When the testnet has been reset, the next start
 notices and creates a new wallet. To receive into an address of your own instead — it then needs the
@@ -61,9 +61,11 @@ LD_TESTNET_ACCOUNT=r... docker compose up -d --wait
 ```
 
 Setting `LD_TESTNET_ACCOUNT` later works too: the next `up` applies it to the existing shop.
-It sets the XRP Ledger account only; XAH keeps going to the shop's own Xahau account, and every start
-sets it again. If the Xahau testnet or its faucet does not answer, the XAH settings stay as they were
+It sets the XRP Ledger account only; Xahau keeps the shop's own account there, and every start
+sets it again. If the Xahau testnet or its faucet does not answer, the Xahau settings stay as they were
 (on a fresh shop: XAH off) and the next `up` tries again.
+`LD_TRY_CURRENCY=USD` starts the storefront in US dollars instead of euros; the next `up` switches an
+existing shop.
 `LD_TRY_PORT` moves the shop off port 8091 (`LD_TRY_TLS_PORT` its https port, 8491, with a
 self-signed certificate). `docker compose down` stops the stack and keeps the shop and its orders;
 `docker compose down -v` resets everything, and the next `up` starts from a fresh shop.
@@ -149,11 +151,12 @@ code, the same one Shopware uses for its guest order links, and no login is requ
 - Shopware 6.6.5 or newer, or 6.7
 - PHP 8.2 or newer, with the XMLWriter extension (on in a default PHP build), which the QR code
   of the payment page is drawn with
-- An XRP Ledger account. Accepting RLUSD or USDC additionally requires a **trustline** to the
+- An XRP Ledger account. Accepting RLUSD, USDC or EURGH additionally requires a **trustline** to the
   respective issuer on that account, or payments will fail on the ledger.
 - For the Stellar preview (see Configuration): a Stellar account, with a trust line to Circle's
   issuer for USDC or EURC.
-- For Xahau: a Xahau account, best one of its own (see Configuration).
+- For Xahau: a Xahau account, best one of its own (see Configuration), with a trustline of its own
+  for EURGH.
 
 ## Installation
 
@@ -218,20 +221,21 @@ Settings → Extensions → My extensions → LedgerDirect → Configure. One ca
 | Accept payments on the XRP Ledger | The chain as a whole. Off, none of its payment methods is offered at checkout. On for every installation that has a receiving address configured. |
 | Use testnet | On by default. The receiving address must belong to the selected network. |
 | Merchant wallet address, mainnet and testnet | The shop's receiving account on each network; the one for the selected network is used. Checked when saved: an address that is not an XRPL account is refused. |
-| Enable RLUSD payments, Enable USDC payments | Whether the stablecoin payment methods are offered; the receiving account needs the trustline first. XRP needs no switch. |
+| Enable RLUSD payments, Enable USDC payments, Enable EURGH payments | Whether the stablecoin payment methods are offered; the receiving account needs the trustline first. Off by default. XRP needs no switch. |
 | Quote validity in seconds | How long a quoted amount stays fixed, on every chain. Default 300. |
 
 **LedgerDirect – Xahau**
 
 [Xahau](https://xahau.network) speaks the XRP Ledger's protocol on a network of its own, with XAH as
-its native asset. Its payment method is created with the plugin like the XRP Ledger's; the card's
+its native asset. Its payment methods are created with the plugin like the XRP Ledger's; the card's
 switch is off by default, so nothing is offered until a merchant turns it on.
 
 | Setting | |
 |---|---|
-| Accept payments on Xahau | Off by default. On, with a receiving account, XAH is offered. |
+| Accept payments on Xahau | Off by default. On, with a receiving account, XAH is offered, and EURGH once its switch below is on and the receiving account has a trustline to the issuer. |
 | Use testnet | On by default. |
 | Receiving account, mainnet and testnet | The address of your Xahau account (`r…`). Checked when saved. |
+| Enable EURGH payments | Whether EURGH is offered on Xahau (see [EURGH](#eurgh)). Off by default. |
 
 Use an account of its own for Xahau. An address has the same form on Xahau and on the XRP Ledger, and
 the same keys open the same address on both, so the plugin cannot tell from an address which network
@@ -260,7 +264,7 @@ the preview without a change for anyone who never switched it on.
 | Accept payments on Stellar (preview) | Off by default. On, with a receiving account, XLM is offered; USDC and EURC are offered as well once their switch below is on and the receiving account has a trust line to the issuer. |
 | Use testnet | On by default. |
 | Receiving account, mainnet and testnet | The public key of your Stellar account (`G…`). Checked when saved. |
-| Enable USDC payments, Enable EURC payments | Circle's USDC and EURC. Offered at checkout only while the receiving account has a trust line to the issuer; the plugin checks that through Horizon, cached. |
+| Enable USDC payments, Enable EURC payments | Circle's USDC and EURC. Off by default. Offered at checkout only while the receiving account has a trust line to the issuer; the plugin checks that through Horizon, cached. |
 
 A payment method is offered at checkout only while its chain is on, has a receiving address and the
 asset is enabled — and, for a Stellar issued asset, while the receiving account has its trust line.
@@ -286,6 +290,19 @@ The scheduled task `ledger_direct.settle_open_transactions` runs every five minu
 message queue, so a worker (`messenger:consume` or the admin worker) has to be running. Without it,
 a customer who closes the payment page before their transaction confirms is only settled the next
 time someone visits their payment page.
+
+### EURGH
+
+EURGH is a euro stablecoin issued by GateHub, on the XRP Ledger and on Xahau. One EURGH counts as one euro.
+
+- **The receiving account needs a trustline to the issuer**, on each chain you take EURGH on: the one on the
+  XRP Ledger does not count on Xahau. Until it is there, the payment method is not offered, and the
+  configuration names the issuer's address under the receiving account.
+- **Orders in another currency** are converted at the euro's exchange rate (Kraken, and EURC on Coingecko).
+- **Changing EURGH back into euros:** see GateHub.
+
+EURGH is off until you switch it on: *Enable EURGH payments* on the chain's card. After an update, look at
+the payment method itself too, under Settings → Shop → Payment methods: a new one can be inactive there.
 
 ### Setting up WalletConnect
 
@@ -509,10 +526,10 @@ core the plugin allows and with the oldest, its own dependencies at their lowest
 Shopware 6.6 once, with the newest core. `try.yml` builds the try
 stack in `dev/try` from the checkout when something the shop runs changed (code, Composer, `dev/try`),
 smoke-tests it (`dev/try/smoke.sh`: catalogue, guest order, payment page, PS-01 and PS-07) and walks
-the storefront in a real browser with XRP, RLUSD and USDC (`dev/try/browser/visitor.mjs`); it
+the storefront in a real browser with XRP, RLUSD, USDC, EURGH and XAH (`dev/try/browser/visitor.mjs`); it
 publishes no image. `e2e.yml` runs the end-to-end harness against that try stack, on the XRPL testnet
-and then on the Xahau testnet (the harness switches the chain on for its run; PS-04 is skipped
-there, Xahau having no issued asset): on a version tag (every case but PS-10's 35-minute wait),
+(every case but PS-10 a second time with the orders in EURGH) and then on the Xahau testnet (the harness switches the chain on for its run; PS-04 is skipped
+there, Xahau having one issued asset and not two): on a version tag (every case but PS-10's 35-minute wait),
 weekly on Monday at 02:17 UTC (every case on the XRPL testnet, on Xahau every case but PS-10) and
 by hand. One CI treasury per chain, as repository
 secrets (`LEDGERDIRECT_CI_XRPL_TREASURY_*`, `LEDGERDIRECT_CI_XAHAU_TREASURY_*`). It is not a merge

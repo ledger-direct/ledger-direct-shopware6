@@ -21,6 +21,11 @@ use Symfony\Component\EventDispatcher\EventSubscriberInterface;
  * change nothing. Switching the chain off leaves the methods alone, as it
  * does for a released chain: the checkout filter already hides them, and
  * orders may reference them.
+ *
+ * A released chain's methods come with install and update, but for one case:
+ * `plugin:update` on the console may have the old core in memory and then
+ * does not know a new asset. Its method is created here, when the merchant
+ * switches the asset on.
  */
 class PreviewChainActivator implements EventSubscriberInterface
 {
@@ -39,6 +44,11 @@ class PreviewChainActivator implements EventSubscriberInterface
 
     public function onChanged(SystemConfigChangedEvent $event): void
     {
+        $asset = self::releasedAssetSwitchedOn($event->getKey(), $event->getValue());
+        if ($asset !== null && $this->installer->installMissing($asset[0], $asset[1], Context::createCLIContext())) {
+            $this->logger->info('LedgerDirect: asset switched on, its payment method was missing and is in place', ['chain' => $asset[0], 'asset' => $asset[1]]);
+        }
+
         $chain = self::previewChainSwitchedOn($event->getKey(), $event->getValue());
         if ($chain === null) {
             return;
@@ -64,6 +74,30 @@ class PreviewChainActivator implements EventSubscriberInterface
         foreach (ChainCatalog::chains() as $chain) {
             if ($short === strtolower($chain->chain) . 'Enabled' && PaymentMethodInstaller::isPreviewChain($chain->chain)) {
                 return $chain->chain;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * `LedgerDirect.config.xrplIsEurghEnabled` with a truthy value -> ['XRPL',
+     * 'EURGH']; null for every other key or value and for a preview chain.
+     *
+     * @return array{0: string, 1: string}|null
+     */
+    public static function releasedAssetSwitchedOn(string $key, mixed $value): ?array
+    {
+        if (!$value) {
+            return null;
+        }
+
+        foreach (PaymentMethodInstaller::supportedChains() as $chain) {
+            foreach ($chain->assets as $asset) {
+                $switch = self::DOMAIN . strtolower($chain->chain) . 'Is' . ucfirst(strtolower($asset->code)) . 'Enabled';
+                if (!$asset->native && $key === $switch && !PaymentMethodInstaller::isPreviewChain($chain->chain)) {
+                    return [$chain->chain, $asset->code];
+                }
             }
         }
 

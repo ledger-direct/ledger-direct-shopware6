@@ -7,9 +7,10 @@
  *
  *   wallet.php create <file>           a fresh, funded account from the testnet faucet
  *   wallet.php exists <file>           exit 3 if the account is gone (the testnet was reset)
- *   wallet.php trust  <file> <json>    TrustSet for each LimitAmount in the JSON array, once each; after a
- *                                      testnet reset exit 5 while an issuer has no account, exit 6 while
- *                                      its account does not issue
+ *   wallet.php trust  <file> <json> [xahau]
+ *                                      TrustSet for each LimitAmount in the JSON array, once each, on the XRP
+ *                                      Ledger testnet or the Xahau one; after a testnet reset exit 5 while an
+ *                                      issuer has no account, exit 6 while its account does not issue
  *   wallet.php xahau  <file>           the shop's own Xahau testnet account: made here, funded by the Xahau
  *                                      faucet; exit 4 while it is not on the Xahau testnet (yet)
  */
@@ -28,6 +29,8 @@ $client = new JsonRpcClient('testnet', null, null, 20.0);
 /** The Xahau testnet and its faucet, which funds a given address with 1000 XAH. */
 const XAHAU_RPC = 'https://xahau-test.net';
 const XAHAU_FAUCET = 'https://xahau-test.net/accounts';
+/** Xahau's testnet; a transaction there is refused without it. */
+const XAHAU_NETWORK_ID = 21338;
 // XAH is optional for the shop's start: the whole 'xahau' command stays within about two minutes
 // (10 s per RPC call, 30 s for the faucet, 60 s for the account to appear), far inside the image's
 // 600 s start period, so a slow Xahau testnet never holds up the rest of the shop.
@@ -122,6 +125,10 @@ switch ($command) {
         exit(accountExists($client, load($file)['address']) === false ? 3 : 0);
 
     case 'trust':
+        $onXahau = ($argv[4] ?? '') === 'xahau';
+        if ($onXahau) {
+            $client = new JsonRpcClient(XAHAU_RPC, null, null, XAHAU_RPC_TIMEOUT);
+        }
         $data = load($file);
         $wallet = Wallet::fromSeed($data['seed']);
         $lines = json_decode((string) ($argv[3] ?? '[]'), true) ?: [];
@@ -165,7 +172,7 @@ switch ($command) {
                 'TransactionType' => 'TrustSet',
                 'Account' => $wallet->getAddress(),
                 'LimitAmount' => $limit,
-            ], autofill: true, wallet: $wallet);
+            ] + ($onXahau ? ['NetworkID' => XAHAU_NETWORK_ID] : []), autofill: true, wallet: $wallet);
             $result = $response->getResult()['meta']['TransactionResult'] ?? 'unknown';
             // The issuer's account went away between the question and the transaction.
             if ($result === 'tecNO_DST') {
@@ -223,6 +230,6 @@ switch ($command) {
         exit(0);
 
     default:
-        fwrite(STDERR, "usage: wallet.php create|exists|trust|xahau <file> [json]\n");
+        fwrite(STDERR, "usage: wallet.php create|exists|trust|xahau <file> [json] [xahau]\n");
         exit(2);
 }

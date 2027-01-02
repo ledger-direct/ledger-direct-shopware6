@@ -4,14 +4,14 @@
 // folder and exits non-zero on the first failure.
 //
 //   npm install
-//   CHROME=/path/to/chrome node visitor.mjs [base url] [screenshot dir] [xrp|rlusd|usdc|xah]
+//   CHROME=/path/to/chrome node visitor.mjs [base url] [screenshot dir] [xrp|rlusd|usdc|eurgh|xah]
 import puppeteer from 'puppeteer-core';
 import { METHODS, walkToPaymentPage } from './walk.mjs';
 
 const BASE = (process.argv[2] ?? 'http://localhost:8091').replace(/\/$/, '');
 const OUT = process.argv[3] ?? '.';
 const ASSET = (process.argv[4] ?? 'xrp').toLowerCase();
-if (!Object.hasOwn(METHODS, ASSET)) throw new Error(`unknown asset ${ASSET}: xrp, rlusd, usdc or xah`);
+if (!Object.hasOwn(METHODS, ASSET)) throw new Error(`unknown asset ${ASSET}: xrp, rlusd, usdc, eurgh or xah`);
 
 const browser = await puppeteer.launch({
   executablePath: process.env.CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',

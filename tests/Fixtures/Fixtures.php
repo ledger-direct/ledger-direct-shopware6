@@ -29,6 +29,7 @@ class Fixtures
             'LedgerDirect.config.xrplMainnetDestinationAccount' => 'rMxCKbEDwqr76QuheSUMdEGf4B9xJ8m5De',
             'LedgerDirect.config.xrplIsRlusdEnabled' => true,
             'LedgerDirect.config.xrplIsUsdcEnabled' => false,
+            'LedgerDirect.config.xrplIsEurghEnabled' => false,
             'LedgerDirect.config.xrplQuoteExpiry' => 600,
         ];
     }
@@ -52,6 +53,16 @@ class Fixtures
             'LedgerDirect.config.xahauEnabled' => true,
             'LedgerDirect.config.useXahauTestnet' => true,
             'LedgerDirect.config.xahauTestnetDestinationAccount' => self::XAHAU_ACCOUNT,
+            'LedgerDirect.config.xahauIsEurghEnabled' => false,
         ];
+    }
+
+    /** XRPL and Xahau on the testnet, with EURGH switched on on both. */
+    public static function getStaticEurghConfiguration(): array
+    {
+        return [
+            'LedgerDirect.config.xrplIsEurghEnabled' => true,
+            'LedgerDirect.config.xahauIsEurghEnabled' => true,
+        ] + self::getStaticXahauConfiguration();
     }
 }

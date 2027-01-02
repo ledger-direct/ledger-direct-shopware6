@@ -34,13 +34,28 @@ class PreviewChainActivatorTest extends TestCase
         /** @var PaymentMethodInstaller&Mockery\MockInterface $installer */
         $installer = Mockery::mock(PaymentMethodInstaller::class);
         $installer->shouldReceive('installChain')->never();
+        $installer->shouldReceive('installMissing')->never();
         $activator = new PreviewChainActivator($installer, new NullLogger());
 
         // switched off, a released chain, another key, another domain
         $activator->onChanged(new SystemConfigChangedEvent('LedgerDirect.config.stellarEnabled', false, null));
         $activator->onChanged(new SystemConfigChangedEvent('LedgerDirect.config.xrplEnabled', true, null));
         $activator->onChanged(new SystemConfigChangedEvent('LedgerDirect.config.stellarIsUsdcEnabled', true, null));
+        $activator->onChanged(new SystemConfigChangedEvent('LedgerDirect.config.xrplIsEurghEnabled', false, null));
         $activator->onChanged(new SystemConfigChangedEvent('core.basicInformation.shopName', 'Stellar Shop', null));
+    }
+
+    public function testSwitchingAReleasedChainsAssetOnInstallsItsMethodWhereItIsMissing(): void
+    {
+        /** @var PaymentMethodInstaller&Mockery\MockInterface $installer */
+        $installer = Mockery::mock(PaymentMethodInstaller::class);
+        $installer->shouldReceive('installChain')->never();
+        foreach (['XRPL', 'XAHAU'] as $chain) {
+            $installer->shouldReceive('installMissing')->once()->with($chain, 'EURGH', Mockery::type(Context::class))->andReturn(true);
+
+            (new PreviewChainActivator($installer, new NullLogger()))
+                ->onChanged(new SystemConfigChangedEvent('LedgerDirect.config.' . strtolower($chain) . 'IsEurghEnabled', true, null));
+        }
     }
 
     public function testTheKeyRuleIsNamedAfterTheCatalogue(): void

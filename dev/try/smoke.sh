@@ -73,10 +73,11 @@ store PATCH /store-api/context "{\"paymentMethodId\":\"$XRP\"}" >/dev/null
 order=$(store POST /store-api/checkout/order '{}')
 read -r id number deep total < <(jq -r '"\(.id) \(.orderNumber) \(.deepLinkCode) \(.amountTotal)"' <<<"$order")
 [ -n "$id" ] && [ "$id" != null ] || fail "placing the order failed: $order"
-[ "$total" = 1 ] || fail "the order costs $total EUR instead of 1 EUR"
+currency=$(store GET /store-api/context | jq -r '.currency.isoCode')
+[ "$total" = 1 ] || fail "the order costs $total $currency instead of 1 $currency"
 redirect=$(store POST /store-api/handle-payment "{\"orderId\":\"$id\",\"finishUrl\":\"$BASE/checkout/finish?orderId=$id\",\"errorUrl\":\"$BASE/account/order/edit/$id\"}" | jq -r '.redirectUrl // empty')
 [ -n "$redirect" ] || fail "handle-payment gave no payment page"
-pass "guest order $number placed with XRP, total $total EUR"
+pass "guest order $number placed with XRP, total $total $currency"
 
 # The payment page under the URL handle-payment answered; the returnUrl in it carries Shopware's
 # payment token, which the page and the status endpoint pass along.

@@ -104,13 +104,7 @@ class PaymentMethodInstaller
         'pt-PT' => 'Pagar com %s',
     ];
 
-    /**
-     * The three XRPL methods read as they always have: the chain as "XRPL",
-     * not the catalogue's label, and XRP without it in the description
-     * ("Pay with XRP").
-     */
-    private const LEGACY_CHAIN_LABEL = 'XRPL';
-
+    /** XRP is described without its chain ("Pay with XRP"). */
     private const DESCRIPTION_WITHOUT_CHAIN = ['xrp-payment'];
 
     private EntityRepository $paymentMethodRepository;
@@ -229,15 +223,14 @@ class PaymentMethodInstaller
      */
     private static function translationsFor(AssetDescriptor $asset, ChainDescriptor $chain): array
     {
-        $chainLabel = isset(self::LEGACY_ID_BY_TYPE[$asset->type]) ? self::LEGACY_CHAIN_LABEL : $chain->label;
         $subject = in_array($asset->type, self::DESCRIPTION_WITHOUT_CHAIN, true)
             ? $asset->code
-            : $asset->code . ' (' . $chainLabel . ')';
+            : $asset->code . ' (' . $chain->label . ')';
         $translations = [];
 
         foreach (self::NAME_BY_LOCALE as $locale => $name) {
             $translations[$locale] = [
-                'name' => sprintf($name, $asset->code, $chainLabel),
+                'name' => sprintf($name, $asset->code, $chain->label),
                 'description' => sprintf(self::DESCRIPTION_BY_LOCALE[$locale], $subject),
             ];
         }
@@ -292,6 +285,26 @@ class PaymentMethodInstaller
 
             $this->upsertPaymentMethod($paymentMethod, $context);
         }
+    }
+
+    /**
+     * Creates one asset's payment method, active, where it is missing. An
+     * existing one is not touched: the merchant may have renamed it or
+     * switched it off.
+     */
+    public function installMissing(string $chain, string $asset, Context $context): bool
+    {
+        foreach (self::paymentMethodsFor($chain) as $paymentMethod) {
+            if ($paymentMethod['name'] !== $asset || $this->exists($paymentMethod, $context)) {
+                continue;
+            }
+
+            $this->upsertPaymentMethod(['active' => true] + $paymentMethod, $context);
+
+            return true;
+        }
+
+        return false;
     }
 
     /**

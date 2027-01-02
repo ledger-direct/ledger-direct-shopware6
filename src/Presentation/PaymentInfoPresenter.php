@@ -79,7 +79,7 @@ final class PaymentInfoPresenter
 
     /**
      * An XRPL currency code as a name: the 40-hex form decodes to its ASCII letters
-     * (RLUSD, USDC), anything else stays as it is.
+     * (RLUSD, USDC, EURGH), anything else stays as it is.
      */
     public static function currencyName(string $currency): string
     {

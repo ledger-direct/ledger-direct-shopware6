@@ -91,8 +91,8 @@ class PaymentMethodInstallerTest extends TestCase
         $this->assertSame(['ledgerdirect_xrpl_xrp', XrpPaymentHandler::class], [$byId[PaymentMethodInstaller::XRP_PAYMENT_ID]['technicalName'], $byId[PaymentMethodInstaller::XRP_PAYMENT_ID]['handlerIdentifier']]);
         $this->assertSame(['ledgerdirect_xrpl_rlusd', RlusdPaymentHandler::class], [$byId[PaymentMethodInstaller::RLUSD_PAYMENT_ID]['technicalName'], $byId[PaymentMethodInstaller::RLUSD_PAYMENT_ID]['handlerIdentifier']]);
         $this->assertSame(['ledgerdirect_xrpl_usdc', UsdcPaymentHandler::class], [$byId[PaymentMethodInstaller::USDC_PAYMENT_ID]['technicalName'], $byId[PaymentMethodInstaller::USDC_PAYMENT_ID]['handlerIdentifier']]);
-        $this->assertSame('XRP on XRPL', $byId[PaymentMethodInstaller::XRP_PAYMENT_ID]['translations']['en-GB']['name']);
-        $this->assertCount(7, $byId, 'three XRPL methods, three Stellar ones, one on Xahau');
+        $this->assertSame('XRP on XRP Ledger', $byId[PaymentMethodInstaller::XRP_PAYMENT_ID]['translations']['en-GB']['name']);
+        $this->assertCount(9, $byId, 'four XRPL methods, three Stellar ones, two on Xahau');
 
         foreach ([XrpPaymentHandler::class, RlusdPaymentHandler::class, UsdcPaymentHandler::class] as $legacy) {
             $this->assertContains(XrplPaymentHandler::class, (array) class_parents($legacy), "{$legacy} is the chain handler under its old name");
@@ -101,8 +101,7 @@ class PaymentMethodInstallerTest extends TestCase
 
     /**
      * Every method carries a name and a description in all six storefront
-     * languages; the XRPL ones read in English and German as they always
-     * have, so an update does not rename a method a merchant knows.
+     * languages, built the same way for every chain.
      */
     public function testEveryMethodIsNamedInEveryStorefrontLanguage(): void
     {
@@ -111,12 +110,12 @@ class PaymentMethodInstallerTest extends TestCase
         }
 
         $byId = array_column(PaymentMethodInstaller::paymentMethods(), null, 'id');
-        $this->assertSame(['name' => 'XRP on XRPL', 'description' => 'Pay with XRP'], $byId[PaymentMethodInstaller::XRP_PAYMENT_ID]['translations']['en-GB']);
-        $this->assertSame(['name' => 'XRP (XRPL)', 'description' => 'Mit XRP bezahlen'], $byId[PaymentMethodInstaller::XRP_PAYMENT_ID]['translations']['de-DE']);
-        $this->assertSame(['name' => 'RLUSD on XRPL', 'description' => 'Pay with RLUSD (XRPL)'], $byId[PaymentMethodInstaller::RLUSD_PAYMENT_ID]['translations']['en-GB']);
-        $this->assertSame(['name' => 'USDC (XRPL)', 'description' => 'Mit USDC (XRPL) bezahlen'], $byId[PaymentMethodInstaller::USDC_PAYMENT_ID]['translations']['de-DE']);
+        $this->assertSame(['name' => 'XRP on XRP Ledger', 'description' => 'Pay with XRP'], $byId[PaymentMethodInstaller::XRP_PAYMENT_ID]['translations']['en-GB']);
+        $this->assertSame(['name' => 'XRP (XRP Ledger)', 'description' => 'Mit XRP bezahlen'], $byId[PaymentMethodInstaller::XRP_PAYMENT_ID]['translations']['de-DE']);
+        $this->assertSame(['name' => 'RLUSD on XRP Ledger', 'description' => 'Pay with RLUSD (XRP Ledger)'], $byId[PaymentMethodInstaller::RLUSD_PAYMENT_ID]['translations']['en-GB']);
+        $this->assertSame(['name' => 'USDC (XRP Ledger)', 'description' => 'Mit USDC (XRP Ledger) bezahlen'], $byId[PaymentMethodInstaller::USDC_PAYMENT_ID]['translations']['de-DE']);
         $this->assertSame(['name' => 'XAH (Xahau)', 'description' => 'Pagar com XAH (Xahau)'], $byId[md5('xahau-xah-payment')]['translations']['pt-PT']);
-        $this->assertSame(['name' => 'XRP (XRPL)', 'description' => 'Betalen met XRP'], $byId[PaymentMethodInstaller::XRP_PAYMENT_ID]['translations']['nl-NL']);
+        $this->assertSame(['name' => 'XRP (XRP Ledger)', 'description' => 'Betalen met XRP'], $byId[PaymentMethodInstaller::XRP_PAYMENT_ID]['translations']['nl-NL']);
     }
 
     /**
@@ -139,8 +138,8 @@ class PaymentMethodInstallerTest extends TestCase
     }
 
     /**
-     * Xahau: one method, for XAH, derived from the catalogue like Stellar's,
-     * and released: install creates it with the XRPL ones. Its technical
+     * Xahau: XAH, derived from the catalogue like Stellar's methods, and
+     * released: install creates it with the XRPL ones. Its technical
      * name ends in the asset, which names the checkout icon.
      */
     public function testTheXahauMethodIsDerivedFromTheCatalogue(): void
@@ -152,10 +151,30 @@ class PaymentMethodInstallerTest extends TestCase
         $this->assertSame('ledgerdirect_xahau_xah', $xah['technicalName']);
         $this->assertSame('XAH on Xahau', $xah['translations']['en-GB']['name']);
         $this->assertSame('XAH (Xahau)', $xah['translations']['de-DE']['name']);
-        $this->assertSame([$xah], PaymentMethodInstaller::paymentMethodsFor('XAHAU'));
+        $this->assertSame([$xah, $byId[md5('xahau-eurgh-payment')]], PaymentMethodInstaller::paymentMethodsFor('XAHAU'));
 
         [$chain, $asset] = PaymentMethodInstaller::chainAndAssetFor(md5('xahau-xah-payment'));
         $this->assertSame(['XAHAU', 'XAH'], [$chain->chain, $asset->code]);
+    }
+
+    /**
+     * EURGH: one method per chain, each with the chain's handler. On the XRP
+     * Ledger it is the first method without an id and a handler of its own.
+     */
+    public function testEurghHasAMethodOnEachOfItsChains(): void
+    {
+        $byId = array_column(PaymentMethodInstaller::paymentMethods(), null, 'id');
+
+        foreach (['XRPL' => XrplPaymentHandler::class, 'XAHAU' => XahauPaymentHandler::class] as $chain => $handler) {
+            $id = md5(strtolower($chain) . '-eurgh-payment');
+            $this->assertSame([$handler, 'ledgerdirect_' . strtolower($chain) . '_eurgh', 'EURGH'], [$byId[$id]['handlerIdentifier'], $byId[$id]['technicalName'], $byId[$id]['name']]);
+
+            [$foundChain, $foundAsset] = PaymentMethodInstaller::chainAndAssetFor($id);
+            $this->assertSame([$chain, 'EURGH'], [$foundChain->chain, $foundAsset->code]);
+        }
+
+        $this->assertSame(['name' => 'EURGH on XRP Ledger', 'description' => 'Pay with EURGH (XRP Ledger)'], $byId[md5('xrpl-eurgh-payment')]['translations']['en-GB']);
+        $this->assertSame(['name' => 'EURGH (Xahau)', 'description' => 'Mit EURGH (Xahau) bezahlen'], $byId[md5('xahau-eurgh-payment')]['translations']['de-DE']);
     }
 
     /**
@@ -173,7 +192,7 @@ class PaymentMethodInstallerTest extends TestCase
 
         $this->installer($repository)->install(new InstallContext($this->plugin(), Context::createDefaultContext(), '6.7.0.0', '1.7.0', $migrations));
 
-        $this->assertSame(['ledgerdirect_xahau_xah', 'ledgerdirect_xrpl_rlusd', 'ledgerdirect_xrpl_usdc', 'ledgerdirect_xrpl_xrp'], $this->sorted(array_column($written, 'technicalName')));
+        $this->assertSame(['ledgerdirect_xahau_eurgh', 'ledgerdirect_xahau_xah', 'ledgerdirect_xrpl_eurgh', 'ledgerdirect_xrpl_rlusd', 'ledgerdirect_xrpl_usdc', 'ledgerdirect_xrpl_xrp'], $this->sorted(array_column($written, 'technicalName')));
     }
 
     /**
@@ -227,7 +246,7 @@ class PaymentMethodInstallerTest extends TestCase
 
         $this->installer($repository)->update(new UpdateContext($this->plugin(), Context::createDefaultContext(), '6.7.0.0', '1.7.0', $migrations, '1.6.0'));
 
-        $this->assertSame(['ledgerdirect_stellar_xlm', 'ledgerdirect_xahau_xah', 'ledgerdirect_xrpl_rlusd', 'ledgerdirect_xrpl_usdc', 'ledgerdirect_xrpl_xrp'], $this->sorted(array_column($written, 'technicalName')));
+        $this->assertSame(['ledgerdirect_stellar_xlm', 'ledgerdirect_xahau_eurgh', 'ledgerdirect_xahau_xah', 'ledgerdirect_xrpl_eurgh', 'ledgerdirect_xrpl_rlusd', 'ledgerdirect_xrpl_usdc', 'ledgerdirect_xrpl_xrp'], $this->sorted(array_column($written, 'technicalName')));
     }
 
     /**

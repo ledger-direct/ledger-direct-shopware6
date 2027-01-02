@@ -3,7 +3,7 @@
 namespace Hardcastle\LedgerDirect\Components\PaymentHandler;
 
 /**
- * The payment handler of every Xahau payment method — XAH today. As with
+ * The payment handler of every Xahau payment method — XAH, EURGH. As with
  * the XRPL, which asset an order is quoted in is the payment method's
  * business; all behaviour lives in {@see AbstractLedgerDirectPaymentHandler}.
  */

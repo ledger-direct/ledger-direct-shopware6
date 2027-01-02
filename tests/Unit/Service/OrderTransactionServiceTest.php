@@ -18,6 +18,7 @@ use Hardcastle\LedgerDirect\Core\Testing\InMemoryStellarPaymentRepository;
 use Hardcastle\LedgerDirect\Core\Testing\InMemoryXrplTransactionRepository;
 use Hardcastle\LedgerDirect\Core\Testing\InMemoryCache;
 use Hardcastle\LedgerDirect\Core\Xrpl\DestinationTagService;
+use Hardcastle\LedgerDirect\Core\Xrpl\StablecoinRegistry;
 use Hardcastle\LedgerDirect\Core\Xrpl\SyncService;
 use Hardcastle\LedgerDirect\Core\Xrpl\SyncThrottle;
 use Hardcastle\LedgerDirect\Core\Xrpl\XrplClient;
@@ -643,6 +644,57 @@ class OrderTransactionServiceTest extends TestCase
     }
 
     /**
+     * EURGH at its peg: a euro is a euro, with the currency and issuer of the
+     * order's own chain and a tag from that chain's counter.
+     *
+     * @return iterable<string, array{string, string}>
+     */
+    public static function eurghChains(): iterable
+    {
+        yield 'XRP Ledger' => ['XRPL', self::DESTINATION_ACCOUNT];
+        yield 'Xahau' => ['XAHAU', Fixtures::XAHAU_ACCOUNT];
+    }
+
+    #[DataProvider('eurghChains')]
+    public function testPrepareQuotesAnOrderInEurghAtOneEuro(string $chain, string $account): void
+    {
+        $type = strtolower($chain) . '-eurgh-payment';
+        $orderTransaction = $this->givenOrderTransaction(PaymentMethodInstaller::paymentMethodIdFor($type));
+        if ($chain === 'XRPL') {
+            $this->transactionRepository->shouldReceive('nextDestinationTagSequence')->once()->andReturn(0);
+        }
+        $this->expectUpsertCapturing($customFields);
+
+        $this->createService(Fixtures::getStaticEurghConfiguration())->prepareOrderTransaction($this->givenOrder(), $orderTransaction, $this->context);
+
+        $intent = $customFields[0]['customFields'][OrderTransactionService::CUSTOM_FIELDS_KEY];
+        $registry = (new StablecoinRegistry())->getEURGHAmount('testnet', '100.00', $chain);
+
+        $this->assertSame([$type, $chain, 'testnet', 'EURGH', 'EURGH/EUR'], [$intent['type'], $intent['chain'], $intent['network'], $intent['base_asset'], $intent['pairing']]);
+        $this->assertSame(1.0, $intent['exchange_rate']);
+        $this->assertEquals($registry, $intent['amount_requested']);
+        $this->assertSame($account, $intent['destination_account']);
+    }
+
+    /** An order in another currency is converted at the euro's rate. */
+    #[DataProvider('eurghChains')]
+    public function testPrepareQuotesAnOrderInDollarsInEurgh(string $chain): void
+    {
+        $orderTransaction = $this->givenOrderTransaction(PaymentMethodInstaller::paymentMethodIdFor(strtolower($chain) . '-eurgh-payment'));
+        if ($chain === 'XRPL') {
+            $this->transactionRepository->shouldReceive('nextDestinationTagSequence')->once()->andReturn(0);
+        }
+        $this->expectUpsertCapturing($customFields);
+        $this->httpClient = new StubHttpClient(1.25);
+
+        $this->createService(Fixtures::getStaticEurghConfiguration(), 'USD')->prepareOrderTransaction($this->givenOrder(), $orderTransaction, $this->context);
+
+        $intent = $customFields[0]['customFields'][OrderTransactionService::CUSTOM_FIELDS_KEY];
+        $this->assertSame(['EURGH/USD', 1.25], [$intent['pairing'], $intent['exchange_rate']]);
+        $this->assertEquals((new StablecoinRegistry())->getEURGHAmount('testnet', '80.00', $chain), $intent['amount_requested']);
+    }
+
+    /**
      * The same `r…` address can receive on the XRP Ledger and on Xahau. A
      * throttled sync on one chain must not hold back the other's: each chain
      * asks its node once per window.
@@ -681,7 +733,7 @@ class OrderTransactionServiceTest extends TestCase
         $this->assertSame(2, $this->httpClient->ledgerRequests, 'each chain is throttled on its own mark');
     }
 
-    private function createService(?array $configuration = null): OrderTransactionService
+    private function createService(?array $configuration = null, string $currency = 'EUR'): OrderTransactionService
     {
         $httpClient = $this->httpClient;
         $httpFactory = new HttpFactory();
@@ -720,7 +772,7 @@ class OrderTransactionServiceTest extends TestCase
         return new OrderTransactionService(
             $orderRepository,
             $this->orderTransactionRepository,
-            $this->givenCurrencyRepository(),
+            $this->givenCurrencyRepository($currency),
             $paymentIntentService,
             $syncService,
             $stellarIntents,
@@ -835,10 +887,10 @@ class OrderTransactionServiceTest extends TestCase
         return $orderTransaction;
     }
 
-    private function givenCurrencyRepository(): EntityRepository
+    private function givenCurrencyRepository(string $isoCode): EntityRepository
     {
         $currency = Mockery::mock(CurrencyEntity::class);
-        $currency->shouldReceive('getIsoCode')->andReturn('EUR');
+        $currency->shouldReceive('getIsoCode')->andReturn($isoCode);
 
         $collection = Mockery::mock(EntityCollection::class);
         $collection->shouldReceive('first')->andReturn($currency);

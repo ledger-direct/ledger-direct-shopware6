@@ -77,7 +77,7 @@ class PaymentMethodRouteDecoratorTest extends TestCase
         $configuration = Fixtures::getStaticConfiguration();
         $this->load($configuration);
 
-        $this->assertSame(['XRP', 'RLUSD'], array_column($this->xrplAsked, 'asset'), 'USDC is switched off: not even asked');
+        $this->assertSame(['XRP', 'RLUSD'], array_column($this->xrplAsked, 'asset'), 'USDC and EURGH are switched off: not even asked');
         $this->assertSame([$configuration['LedgerDirect.config.xrplTestnetDestinationAccount']], array_values(array_unique(array_column($this->xrplAsked, 'account'))));
         $this->assertSame(['testnet'], array_values(array_unique(array_column($this->xrplAsked, 'network'))));
     }
@@ -120,6 +120,32 @@ class PaymentMethodRouteDecoratorTest extends TestCase
             [PaymentMethodInstaller::XRP_PAYMENT_ID, PaymentMethodInstaller::RLUSD_PAYMENT_ID, self::OTHER_METHOD],
             array_values($methods->getIds())
         );
+    }
+
+    /** Each chain has a switch of its own, and an account whose trust line is asked for on that chain. */
+    public function testEurghFollowsEachChainsSwitchAndAccount(): void
+    {
+        $onXrpl = PaymentMethodInstaller::paymentMethodIdFor('xrpl-eurgh-payment');
+        $onXahau = PaymentMethodInstaller::paymentMethodIdFor('xahau-eurgh-payment');
+        $configuration = Fixtures::getStaticEurghConfiguration();
+
+        $ids = $this->load(['LedgerDirect.config.xrplIsEurghEnabled' => false] + $configuration)->getIds();
+        $this->assertNotContains($onXrpl, $ids);
+        $this->assertContains($onXahau, $ids);
+
+        $ids = $this->load(['LedgerDirect.config.xahauIsEurghEnabled' => false] + $configuration)->getIds();
+        $this->assertContains($onXrpl, $ids);
+        $this->assertNotContains($onXahau, $ids);
+
+        $this->xrplAsked = [];
+        $this->load($configuration);
+        $accounts = array_column(array_filter($this->xrplAsked, static fn (array $asked): bool => $asked['asset'] === 'EURGH'), 'account');
+        $this->assertSame([$configuration['LedgerDirect.config.xrplTestnetDestinationAccount'], Fixtures::XAHAU_ACCOUNT], $accounts);
+
+        $this->xrplDenies = ['EURGH'];
+        $ids = $this->load($configuration)->getIds();
+        $this->assertNotContains($onXrpl, $ids, 'no trust line');
+        $this->assertNotContains($onXahau, $ids, 'no trust line');
     }
 
     public function testAChainSwitchedOffTakesAllItsMethodsOut(): void
@@ -178,11 +204,14 @@ class PaymentMethodRouteDecoratorTest extends TestCase
             $this->method(PaymentMethodInstaller::XRP_PAYMENT_ID),
             $this->method(PaymentMethodInstaller::RLUSD_PAYMENT_ID),
             $this->method(PaymentMethodInstaller::USDC_PAYMENT_ID),
+            $this->method(PaymentMethodInstaller::paymentMethodIdFor('xrpl-eurgh-payment')),
+            $this->method(PaymentMethodInstaller::paymentMethodIdFor('xahau-xah-payment')),
+            $this->method(PaymentMethodInstaller::paymentMethodIdFor('xahau-eurgh-payment')),
             $this->method(PaymentMethodInstaller::paymentMethodIdFor('stellar-xlm-payment')),
             $this->method(PaymentMethodInstaller::paymentMethodIdFor('stellar-usdc-payment')),
             $this->method(self::OTHER_METHOD),
         ]);
-        $response = new PaymentMethodRouteResponse(new EntitySearchResult('payment_method', 6, $collection, null, new Criteria(), Context::createDefaultContext()));
+        $response = new PaymentMethodRouteResponse(new EntitySearchResult('payment_method', $collection->count(), $collection, null, new Criteria(), Context::createDefaultContext()));
 
         /** @var AbstractPaymentMethodRoute&MockInterface $inner */
         $inner = Mockery::mock(AbstractPaymentMethodRoute::class);

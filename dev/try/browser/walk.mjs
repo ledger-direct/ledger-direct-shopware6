@@ -20,6 +20,7 @@ export const METHODS = {
   xrp: '7ca60321a9d2dac0fe3622a5110f55bb',
   rlusd: '7ca60321a9d2dac0fe3622a5110f55bd',
   usdc: '7ca60321a9d2dac0fe3622a5110f55be',
+  eurgh: '27bf04bebe54a3e8723e4924cf6c87f8',
   xah: 'd9e4a5f06e6c4a36dfa37a410d88de42',
   xlm: 'b1f20212cf6d96a588d76bbe1d21ecb9',
 };
@@ -27,7 +28,7 @@ export const METHODS = {
 /**
  * Walks from the home page to the payment page and returns what the page shows.
  *
- * - asset: xrp, rlusd, usdc, xah or xlm (any case).
+ * - asset: xrp, rlusd, usdc, eurgh (on the XRP Ledger), xah or xlm (any case).
  * - base: the shop's URL; default the origin of the page's current URL. A page that is already on
  *   the home page is not loaded again, so a recording that starts there shows no reload.
  * - step(name, fn): runs each step; default just runs it. visitor.mjs times it and takes a screenshot.

@@ -1,7 +1,8 @@
 # End-to-end run against the XRPL testnet and the Xahau testnet, on the try stack (dev/try): the shop
 # a visitor gets with `docker compose up`, built from this checkout, not a development shop. The
 # harness ledger-direct-e2e then drives the case catalogue PS-01…PS-12 against it, first on the XRP
-# Ledger with `--try`, the same command that works locally, then on Xahau (the preview chain, which
+# Ledger with `--try`, the same command that works locally, once with its orders in XRP and once in
+# EURGH, then on Xahau (the preview chain, which
 # the harness switches on in the shop's configuration for its run). Real transactions on both
 # testnets, paid from one CI treasury per chain; after the XRPL run the shop is back on its own
 # receiving account, the Xahau run leaves this throwaway shop on the run's.
@@ -19,8 +20,8 @@
 # The workflow is the same in every LedgerDirect plugin repository except for the target.
 #
 # Secrets (repository secrets, under the same names in every plugin repository that has them):
-#   LEDGERDIRECT_CI_XRPL_TREASURY_SEED / _ADDRESS    the CI payer wallet on the XRP Ledger (XRP, RLUSD, USDC), separate from the local one
-#   LEDGERDIRECT_CI_XAHAU_TREASURY_SEED / _ADDRESS   the CI payer wallet on Xahau (XAH); it also opens the run's receiving account
+#   LEDGERDIRECT_CI_XRPL_TREASURY_SEED / _ADDRESS    the CI payer wallet on the XRP Ledger (XRP, RLUSD, USDC, EURGH), separate from the local one
+#   LEDGERDIRECT_CI_XAHAU_TREASURY_SEED / _ADDRESS   the CI payer wallet on Xahau (XAH, EURGH); it also opens the run's receiving account
 #   DOCKERHUB_USERNAME / DOCKERHUB_TOKEN              pulls count against the organisation, not the runner's IP
 # The harness repository ledger-direct/ledger-direct-e2e is public; its checkout needs no token.
 name: E2E (testnet)
@@ -117,12 +118,13 @@ jobs:
 
       # The treasury above what a run needs (XRP from the faucet, stablecoins from the DEX, trust
       # lines with room), or the job fails here naming the shortfall, not mid-run with
-      # tecUNFUNDED_PAYMENT. Runs return what they received, so this rarely has anything to do.
+      # tecUNFUNDED_PAYMENT. Runs return what they received, so this rarely has anything to do. EURGH
+      # has no faucet and nobody sells it on the testnet: a shortfall is sent to the treasury by hand.
       - name: Check the treasury
         working-directory: e2e
         env:
           LEDGERDIRECT_TESTNET_XRPL_TREASURY_SEED: ${{ secrets.LEDGERDIRECT_CI_XRPL_TREASURY_SEED }}
-        run: node dist/cli.js wallet ensure --xrp 50 --rlusd 10 --usdc 10
+        run: node dist/cli.js wallet ensure --xrp 50 --rlusd 10 --usdc 10 --eurgh 20
 
       - name: Run the case catalogue
         working-directory: e2e
@@ -141,18 +143,34 @@ jobs:
           CASES: ${{ github.event_name == 'schedule' && 'all' || inputs.cases || 'testnet' }}
         run: node dist/cli.js run --target "$TARGET" --try --cases "$CASES" --report out/report.json
 
-      # Xahau: the treasury holds XAH alone and the faucet is its only source; a run spends about 700
-      # XAH on the 1-euro article and gets them back, so this rarely asks the faucet either.
+      # The same cases again with the orders in EURGH; the run above places them in XRP and pays
+      # RLUSD and USDC in single cases only.
+      - name: Run the case catalogue in EURGH
+        if: ${{ !cancelled() }}
+        working-directory: e2e
+        env:
+          LEDGERDIRECT_TESTNET_XRPL_TREASURY_SEED: ${{ secrets.LEDGERDIRECT_CI_XRPL_TREASURY_SEED }}
+          LEDGERDIRECT_TESTNET_XRPL_TREASURY_ADDRESS: ${{ secrets.LEDGERDIRECT_CI_XRPL_TREASURY_ADDRESS }}
+          LD_E2E_MAX_PAYMENT: '5'
+          # The payment cases spend about 6.5 EURGH, 2.5 RLUSD and 1.5 XRP.
+          LD_E2E_RUN_BUDGET: XRP=5,RLUSD=5,USDC=5,EURGH=15
+          # A run with refund cases spends about 40 EURGH, payment cases and refunds counted.
+          LD_E2E_REFUND_RUN_BUDGET: XRP=10,RLUSD=5,USDC=5,EURGH=60
+          CASES: ${{ inputs.cases || 'testnet' }}
+        run: node dist/cli.js run --target "$TARGET" --try --asset EURGH --cases "$CASES" --report out/report-eurgh.json
+
+      # Xahau: XAH comes from the faucet alone; a run spends about 700 XAH on the 1-euro article and
+      # gets them back, so this rarely asks the faucet either.
       - name: Check the Xahau treasury
         if: ${{ !cancelled() }}
         working-directory: e2e
         env:
           LEDGERDIRECT_TESTNET_XAHAU_TREASURY_SEED: ${{ secrets.LEDGERDIRECT_CI_XAHAU_TREASURY_SEED }}
-        run: node dist/cli.js --chain XAHAU wallet ensure --xrp 800
+        run: node dist/cli.js --chain XAHAU wallet ensure --xrp 800 --eurgh 5
 
       # The same shop, now on Xahau: `--try` knows the XRP Ledger only (it puts the stack's own XRPL
       # account back), so the stack is named by its preset values. PS-04 is skipped on Xahau, which
-      # has no issued asset to pay a token order in. The XAH cap: about 110 XAH buy the 1-euro article.
+      # has one issued asset and not two. The XAH cap: about 110 XAH buy the 1-euro article.
       - name: Run the case catalogue on Xahau
         if: ${{ !cancelled() }}
         working-directory: e2e
@@ -164,8 +182,9 @@ jobs:
           LD_E2E_SHOPWARE_TEST_PRODUCT: ledger-direct-demo
           LD_E2E_MAX_PAYMENT: '250'
           LD_E2E_RUN_BUDGET: XAH=1500
-          # A run with refund cases spends about 2000 XAH, the merchant's refunds counted.
-          LD_E2E_REFUND_RUN_BUDGET: XAH=4000
+          # A run with refund cases spends about 2000 XAH, the merchant's refunds counted, and RF-05
+          # pays its order in EURGH, by way of the case's own account.
+          LD_E2E_REFUND_RUN_BUDGET: XAH=4000,EURGH=5
           CASES: ${{ inputs.cases || 'testnet' }}
         run: >
           node dist/cli.js --chain XAHAU run --target "$TARGET" --base-url http://localhost:8091

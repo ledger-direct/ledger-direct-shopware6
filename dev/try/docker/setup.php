@@ -6,16 +6,19 @@
  *   setup.php config    every start: where the shop is reached and what it receives into
  *     - the storefront's domains: English on the base URL, German under /de, both over http and https
  *       (browsers upgrade localhost to https on their own)
- *     - LD_TESTNET_ACCOUNT if set (yours: it needs the RLUSD and USDC trust lines itself)
+ *     - LD_CURRENCY, EUR (the default) or USD: the currency the storefront starts in
+ *     - LD_TESTNET_ACCOUNT if set (yours: it needs the RLUSD, USDC and EURGH trust lines itself)
  *     - otherwise the shop's own testnet wallet: created from the faucet on the first start, with
- *       trust lines to the RLUSD and USDC issuers of the core's StablecoinRegistry, and created anew
- *       when the testnet was reset (see wallet.php)
- *     - XRP always; RLUSD and USDC each when the account has its trust line; every other payment method off
- *     - XAH to the shop's own Xahau testnet account (wallet.php xahau), made and funded on the first
- *       start; while the Xahau testnet does not answer, XAH stays as it was and the next start tries again
+ *       trust lines to the RLUSD, USDC and EURGH issuers of the core's StablecoinRegistry, and created
+ *       anew when the testnet was reset (see wallet.php)
+ *     - XRP always; RLUSD, USDC and EURGH each when the account has its trust line; every other payment
+ *       method off
+ *     - XAH and EURGH to the shop's own Xahau testnet account (wallet.php xahau), made and funded on the
+ *       first start; while the Xahau testnet does not answer, both stay as they were and the next start
+ *       tries again
  *
  *   setup.php catalog   when the image brings a new catalogue: the category "LedgerDirect demo" with the
- *     demo article for 1 EUR (the smoke test and the harness order it), the category "Miniatures" with
+ *     demo article for 1 EUR or 1 USD (the smoke test and the harness order it), the category "Miniatures" with
  *     the articles of catalog/catalog.json, and the home page that explains the demo and lists the
  *     miniatures. Ids are derived from fixed names; articles are found again by product number: an
  *     existing one gets its texts and price updated, never a second copy of its pictures. The image's
@@ -25,6 +28,7 @@ declare(strict_types=1);
 
 require '/var/www/html/vendor/autoload.php';
 
+use Hardcastle\LedgerDirect\Core\ChainCatalog;
 use Hardcastle\LedgerDirect\Core\Xrpl\StablecoinRegistry;
 
 const API = 'http://127.0.0.1';
@@ -37,13 +41,15 @@ const CATALOG = '/usr/local/share/ledger-direct/catalog';
 const ADDRESS = '/^r[1-9A-HJ-NP-Za-km-z]{24,34}$/';
 const SKU = 'ledger-direct-demo';
 const STOREFRONT = '8a243080f92e4c719546314b577cf82b';   // Defaults::SALES_CHANNEL_TYPE_STOREFRONT
-const CURRENCY = 'b7d2554b0ce847cd82f3ac9bd1c0dfca';     // Defaults::CURRENCY (EUR)
+const CURRENCIES = ['EUR', 'USD'];                         // what LD_CURRENCY may be; every article has a price in each
 const TAX_RATE = 19.0;
 // The plugin's payment method ids (PaymentMethodInstaller): fixed since the first release.
 const XRP = '7ca60321a9d2dac0fe3622a5110f55bb';
 const RLUSD = '7ca60321a9d2dac0fe3622a5110f55bd';
 const USDC = '7ca60321a9d2dac0fe3622a5110f55be';
+const EURGH = '27bf04bebe54a3e8723e4924cf6c87f8';  // md5('xrpl-eurgh-payment')
 const XAH = 'd9e4a5f06e6c4a36dfa37a410d88de42';    // md5('xahau-xah-payment')
+const XAHAU_EURGH = 'ac9df52d1ebffff6158458fd023eecf0';    // md5('xahau-eurgh-payment')
 const LOCALES = ['en-GB', 'de-DE'];
 
 function out(string $message): void
@@ -142,8 +148,8 @@ function wallet(string ...$args): int
 /**
  * The shop's own testnet account with its trust lines; [address, [asset => whether it can be paid]].
  * Each trust line is set by itself, so an issuer that is not back on the testnet (after a testnet
- * reset: no account, or an account that does not issue) leaves its own asset off and not the other
- * one. The two lines "<asset> is off: its issuer r… …" are what dev/try/browser/reset.mjs reads. The
+ * reset: no account, or an account that does not issue) leaves its own asset off and not the
+ * others. The two lines "<asset> is off: its issuer r… …" are what dev/try/browser/reset.mjs reads. The
  * trust-line limits come from the core's StablecoinRegistry, the one source of issuer addresses.
  */
 function ownWallet(): array
@@ -166,24 +172,34 @@ function ownWallet(): array
     $limits = [
         'RLUSD' => $registry->getRLUSDAmount('testnet', '1000000'),
         'USDC' => $registry->getUSDCAmount('testnet', '1000000'),
+        'EURGH' => $registry->getEURGHAmount('testnet', '1000000'),
     ];
     $stablecoins = [];
     foreach ($limits as $asset => $limit) {
-        $code = wallet('trust', WALLET_FILE, json_encode([$limit]));
-        $stablecoins[$asset] = $code === 0;
-        if ($code === 5) {
-            out("{$asset} is off: its issuer {$limit['issuer']} is not on the testnet; the next start tries again");
-        } elseif ($code === 6) {
-            out("{$asset} is off: its issuer {$limit['issuer']} has an account on the testnet that does not issue (no DefaultRipple); the next start tries again");
-        } elseif ($code !== 0) {
-            out("{$asset} is off: its trust line could not be set; the next start tries again");
-        }
+        $stablecoins[$asset] = trustLine($asset, WALLET_FILE, $limit);
     }
 
     return [$address, $stablecoins];
 }
 
-/** "XRP only", "XRP and RLUSD", "XRP, RLUSD and USDC": XRP and the stablecoins that are on. */
+/** Sets one trust line of the shop's own account; false, with the reason in the log, while it cannot be. */
+function trustLine(string $asset, string $file, array $limit, string ...$chain): bool
+{
+    $code = wallet('trust', $file, json_encode([$limit]), ...$chain);
+    $where = $chain === [] ? 'the testnet' : 'the Xahau testnet';
+    $name = $chain === [] ? $asset : "{$asset} on Xahau";
+    if ($code === 5) {
+        out("{$name} is off: its issuer {$limit['issuer']} is not on {$where}; the next start tries again");
+    } elseif ($code === 6) {
+        out("{$name} is off: its issuer {$limit['issuer']} has an account on {$where} that does not issue (no DefaultRipple); the next start tries again");
+    } elseif ($code !== 0) {
+        out("{$name} is off: its trust line could not be set; the next start tries again");
+    }
+
+    return $code === 0;
+}
+
+/** "XRP only", "XRP and RLUSD", "XRP, RLUSD, USDC and EURGH": XRP and the stablecoins that are on. */
 function assetList(array $stablecoins): string
 {
     $assets = array_merge(['XRP'], array_keys(array_filter($stablecoins)));
@@ -204,6 +220,23 @@ function xahauAccount(): ?string
     }
 
     return json_decode((string) file_get_contents(XAHAU_WALLET_FILE), true)['address'];
+}
+
+/**
+ * The shop's currencies an article is priced in, EUR and USD; the image has both.
+ *
+ * @return array<string, string> ISO code => currency id
+ */
+function currencies(Api $api): array
+{
+    $ids = array_column($api->search('currency', ['filter' => [['type' => 'equalsAny', 'field' => 'isoCode', 'value' => CURRENCIES]]]), 'id', 'isoCode');
+    foreach (CURRENCIES as $code) {
+        if (!isset($ids[$code])) {
+            throw new RuntimeException("the shop has no currency {$code}");
+        }
+    }
+
+    return $ids;
 }
 
 /** The storefront sales channel (the oldest one), with what the setup needs of it. */
@@ -247,21 +280,27 @@ function configure(Api $api): void
     if ($own !== '' && !preg_match(ADDRESS, $own)) {
         throw new RuntimeException("LD_TESTNET_ACCOUNT is not an XRPL address: {$own}");
     }
+    $currency = strtoupper(trim((string) getenv('LD_CURRENCY'))) ?: CURRENCIES[0];
+    if (!in_array($currency, CURRENCIES, true)) {
+        throw new RuntimeException('LD_TRY_CURRENCY is ' . implode(' or ', CURRENCIES) . ", not {$currency}");
+    }
     if ($own !== '') {
-        // Your own account: both on unless LD_STABLECOINS=0, unchecked; the trust lines are yours to set.
-        $both = getenv('LD_STABLECOINS') !== '0';
-        [$account, $stablecoins] = [$own, ['RLUSD' => $both, 'USDC' => $both]];
+        // Your own account: all on unless LD_STABLECOINS=0, unchecked; the trust lines are yours to set.
+        [$account, $stablecoins] = [$own, array_fill_keys(['RLUSD', 'USDC', 'EURGH'], getenv('LD_STABLECOINS') !== '0')];
     } else {
         [$account, $stablecoins] = ownWallet();
     }
     file_put_contents(ACCOUNT_FILE, $account);
 
     // XAH out of the box, so a visitor pays with their wallet without configuring anything. While the
-    // Xahau testnet account is not ready, the XAH settings stay as they were.
+    // Xahau testnet account is not ready, the Xahau settings stay as they were.
     $xahau = xahauAccount();
     if ($xahau === null) {
         out('the Xahau testnet account is not ready; XAH stays as it was, the next start tries again');
     }
+    $xahauEurgh = $xahau !== null
+        && trustLine('EURGH', XAHAU_WALLET_FILE, (new StablecoinRegistry())->getEURGHAmount('testnet', '1000000', ChainCatalog::XAHAU), 'xahau');
+    $currencyId = currencies($api)[$currency];
 
     $channel = storefront($api);
     $languages = languages($api);
@@ -275,7 +314,9 @@ function configure(Api $api): void
         [XRP],
         $stablecoins['RLUSD'] ? [RLUSD] : [],
         $stablecoins['USDC'] ? [USDC] : [],
-        $xahau === null ? [] : [XAH]
+        $stablecoins['EURGH'] ? [EURGH] : [],
+        $xahau === null ? [] : [XAH],
+        $xahauEurgh ? [XAHAU_EURGH] : []
     );
     $api->sync('sales_channel', [[
         'id' => $channel['id'],
@@ -283,6 +324,8 @@ function configure(Api $api): void
         'accessKey' => getenv('LD_ACCESS_KEY'),
         'languages' => array_map(static fn (string $id): array => ['id' => $id], array_values($languages)),
         'languageId' => $languages['en-GB'],
+        'currencies' => [['id' => $currencyId]],
+        'currencyId' => $currencyId,
         'paymentMethods' => array_map(static fn (string $id): array => ['id' => $id], $methods),
         'paymentMethodId' => XRP,
     ]]);
@@ -300,7 +343,7 @@ function configure(Api $api): void
                 'url' => $base . $path,
                 'languageId' => $languages[$locale],
                 'snippetSetId' => $snippetSets[$locale],
-                'currencyId' => $channel['currencyId'],
+                'currencyId' => $currencyId,
             ];
         }
     }
@@ -315,13 +358,14 @@ function configure(Api $api): void
         ['id' => XRP, 'active' => true],
         ['id' => RLUSD, 'active' => $stablecoins['RLUSD']],
         ['id' => USDC, 'active' => $stablecoins['USDC']],
-        ...($xahau === null ? [] : [['id' => XAH, 'active' => true]]),
+        ['id' => EURGH, 'active' => $stablecoins['EURGH']],
+        ...($xahau === null ? [] : [['id' => XAH, 'active' => true], ['id' => XAHAU_EURGH, 'active' => $xahauEurgh]]),
     ]);
     // Only LedgerDirect at the checkout: Shopware's cash on delivery, invoice, prepayment … go off.
     $others = $api->search('payment-method', [
         'filter' => [
             ['type' => 'equals', 'field' => 'active', 'value' => true],
-            ['type' => 'not', 'operator' => 'and', 'queries' => [['type' => 'equalsAny', 'field' => 'id', 'value' => [XRP, RLUSD, USDC, XAH]]]],
+            ['type' => 'not', 'operator' => 'and', 'queries' => [['type' => 'equalsAny', 'field' => 'id', 'value' => [XRP, RLUSD, USDC, EURGH, XAH, XAHAU_EURGH]]]],
         ],
     ]);
     foreach ($others as $method) {
@@ -338,6 +382,7 @@ function configure(Api $api): void
         'LedgerDirect.config.xrplTestnetDestinationAccount' => $account,
         'LedgerDirect.config.xrplIsRlusdEnabled' => $stablecoins['RLUSD'],
         'LedgerDirect.config.xrplIsUsdcEnabled' => $stablecoins['USDC'],
+        'LedgerDirect.config.xrplIsEurghEnabled' => $stablecoins['EURGH'],
         'LedgerDirect.config.xrplQuoteExpiry' => 300,
         'LedgerDirect.config.stellarEnabled' => false,
         // Xahau on its testnet on every start, also while the Xahau account is not ready: the try shop
@@ -347,12 +392,13 @@ function configure(Api $api): void
     ] + ($xahau === null ? [] : [
         'LedgerDirect.config.xahauEnabled' => true,
         'LedgerDirect.config.xahauTestnetDestinationAccount' => $xahau,
+        'LedgerDirect.config.xahauIsEurghEnabled' => $xahauEurgh,
     ])]);
 
-    out('storefront ' . implode(', ', array_column($domains, 'url')));
+    out('storefront ' . implode(', ', array_column($domains, 'url')) . ", prices in {$currency}");
     out("receiving account {$account} (" . ($own !== '' ? 'yours' : "the shop's own testnet wallet") . '); '
         . assetList($stablecoins)
-        . ($xahau !== null ? "; XAH to the shop's Xahau testnet account {$xahau}" : ''));
+        . ($xahau !== null ? '; ' . ($xahauEurgh ? 'EURGH and ' : '') . "XAH to the shop's Xahau testnet account {$xahau}" : ''));
 }
 
 function catalog(Api $api): void
@@ -383,11 +429,13 @@ function catalog(Api $api): void
     $visible = static fn (string $key): array => [[
         'id' => id('visibility-' . $key), 'salesChannelId' => $channel['id'], 'visibility' => 30,
     ]];
-    $price = static fn (float $gross): array => [[
-        'currencyId' => CURRENCY, 'gross' => $gross, 'net' => round($gross / (1 + TAX_RATE / 100), 4), 'linked' => true,
-    ]];
+    // The same figure in EUR and USD, so an article costs a round amount whatever LD_CURRENCY is.
+    $currencies = array_values(currencies($api));
+    $price = static fn (float $gross): array => array_map(static fn (string $id): array => [
+        'currencyId' => $id, 'gross' => $gross, 'net' => round($gross / (1 + TAX_RATE / 100), 4), 'linked' => true,
+    ], $currencies);
 
-    // The demo article for 1 EUR, in its own category, not on the home page.
+    // The demo article for 1 EUR or 1 USD, in its own category, not on the home page.
     $demoId = productId($api, SKU);
     $images = [];
     if (!hasPicture($api, id('media-demo-article'))) {
@@ -404,15 +452,15 @@ function catalog(Api $api): void
         'taxId' => $taxId,
         'price' => $price(1.00),
         'translations' => [
-            'en-GB' => ['name' => 'LedgerDirect demo article', 'description' => '<p>A demo article for 1 EUR. Pay it with XRP, RLUSD or USDC on the XRP Ledger testnet.</p>'],
-            'de-DE' => ['name' => 'LedgerDirect-Demo-Artikel', 'description' => '<p>Ein Demo-Artikel für 1 EUR. Bezahlt wird mit XRP, RLUSD oder USDC im XRP-Ledger-Testnet.</p>'],
+            'en-GB' => ['name' => 'LedgerDirect demo article', 'description' => '<p>A demo article. Pay it with XRP, RLUSD, USDC or EURGH on the XRP Ledger testnet.</p>'],
+            'de-DE' => ['name' => 'LedgerDirect-Demo-Artikel', 'description' => '<p>Ein Demo-Artikel. Bezahlt wird mit XRP, RLUSD, USDC oder EURGH im XRP-Ledger-Testnet.</p>'],
         ],
         'categories' => [['id' => $demo]],
         'visibilities' => $visible(SKU),
         'media' => $images,
         'coverId' => $images[0]['id'],
     ]]);
-    out('category "LedgerDirect demo" with the demo article (product number ' . SKU . ', 1 EUR)');
+    out('category "LedgerDirect demo" with the demo article (product number ' . SKU . ', 1 EUR or USD)');
 
     // The miniatures, in their category; the home page lists that category through a product stream.
     $numbers = [SKU];
@@ -451,7 +499,7 @@ function catalog(Api $api): void
             'media' => $media,
             'coverId' => $media[0]['id'] ?? null,
         ]]);
-        out(sprintf('%s "%s", %.2f EUR', $item['number'], $item['en-GB']['name'], $item['price']));
+        out(sprintf('%s "%s", %.2f EUR or USD', $item['number'], $item['en-GB']['name'], $item['price']));
     }
 
     homePage($api, $rootId, $miniatures);
@@ -570,34 +618,34 @@ function homePage(Api $api, string $rootId, string $miniatures): void
         'en-GB' => <<<HTML
 <h2>Pay with LedgerDirect</h2>
 <p><strong>A demo shop on the XRP Ledger and Xahau testnets.</strong> It runs {$repository}:
-customers pay with XRP, RLUSD, USDC or XAH straight into the shop's own wallet — no payment provider in between.
+customers pay with XRP, RLUSD, USDC, EURGH or XAH straight into the shop's own wallet — no payment provider in between.
 Nothing here costs real money, and no order is shipped.</p>
 <ol>
 <li>Put a miniature in the cart and check out as a guest — any name and address will do.</li>
-<li>Choose <em>XRP on XRPL</em> (or RLUSD, USDC or XAH) and place the order.</li>
+<li>Choose <em>XRP on XRP Ledger</em> (or RLUSD, USDC, EURGH or XAH) and place the order.</li>
 <li>The payment page shows the amount, the shop's account and a destination tag. Pay it from a testnet wallet,
 with the destination tag, or connect the wallet with the buttons on the page. The page notices the payment within seconds.</li>
 </ol>
 <p>A testnet wallet: {$wallets} in testnet mode or <a href="https://crossmark.io/">Crossmark</a>,
 with XRP from the <a href="https://xrpl.org/resources/dev-tools/xrp-faucets">XRP testnet faucet</a>. RLUSD and USDC come from the
 <a href="https://tryrlusd.com/">RLUSD faucet</a> and the <a href="https://faucet.circle.com/">Circle faucet</a>,
-XAH from the <a href="https://xahau-test.net/">Xahau testnet faucet</a>, with the wallet on the Xahau testnet.</p>
+XAH from the <a href="https://xahau-test.net/">Xahau testnet faucet</a>, with the wallet on the Xahau testnet. EURGH has no testnet faucet that we know of.</p>
 HTML,
         'de-DE' => <<<HTML
 <h2>Bezahlen mit LedgerDirect</h2>
 <p><strong>Ein Demo-Shop in den Testnets von XRP Ledger und Xahau.</strong> Hier läuft {$repository}:
-Kundinnen und Kunden bezahlen mit XRP, RLUSD, USDC oder XAH direkt in die eigene Wallet des Shops — ohne Zahlungsdienstleister dazwischen.
+Kundinnen und Kunden bezahlen mit XRP, RLUSD, USDC, EURGH oder XAH direkt in die eigene Wallet des Shops — ohne Zahlungsdienstleister dazwischen.
 Nichts hier kostet echtes Geld, und keine Bestellung wird versendet.</p>
 <ol>
 <li>Eine Miniatur in den Warenkorb legen und als Gast bestellen — Name und Adresse sind beliebig.</li>
-<li><em>XRP (XRPL)</em> (oder RLUSD, USDC oder XAH) wählen und die Bestellung abschicken.</li>
+<li><em>XRP (XRP Ledger)</em> (oder RLUSD, USDC, EURGH oder XAH) wählen und die Bestellung abschicken.</li>
 <li>Die Zahlungsseite zeigt Betrag, Konto des Shops und einen Destination Tag. Aus einer Testnet-Wallet bezahlen,
 mit dem Destination Tag, oder die Wallet über die Knöpfe auf der Seite verbinden. Die Seite bemerkt die Zahlung nach wenigen Sekunden.</li>
 </ol>
 <p>Eine Testnet-Wallet: {$wallets} im Testnet-Modus oder <a href="https://crossmark.io/">Crossmark</a>,
 mit XRP aus dem <a href="https://xrpl.org/resources/dev-tools/xrp-faucets">XRP-Testnet-Faucet</a>. RLUSD und USDC gibt es beim
 <a href="https://tryrlusd.com/">RLUSD-Faucet</a> und beim <a href="https://faucet.circle.com/">Circle-Faucet</a>,
-XAH beim <a href="https://xahau-test.net/">Xahau-Testnet-Faucet</a>, mit der Wallet im Xahau-Testnet.</p>
+XAH beim <a href="https://xahau-test.net/">Xahau-Testnet-Faucet</a>, mit der Wallet im Xahau-Testnet. Für EURGH kennen wir kein Testnet-Faucet.</p>
 HTML,
     ];
     $static = static fn (mixed $value): array => ['source' => 'static', 'value' => $value];

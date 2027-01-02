@@ -30,7 +30,7 @@
   `LEDGER_DIRECT__REFUND_IN_PROGRESS`, solange die Bestellung auf Zahlung wartet, sonst wie bisher mit
   410; `check` antwortet mit Zahlungsstatus-Schema 2, Zustand `refund` (`open` oder `executed`) mit
   dem Eingegangenen, und einem `redirect`, solange die Bestellung wartet.
-- Benötigt `hardcastle/ledger-direct-core` 0.14.1.
+- Benötigt `hardcastle/ledger-direct-core` 0.15.0.
 - Als Vorbereitung für Erstattungen nennt die Karte „Eingegangene Zahlungen“ der Bestellung je
   Zahlung, was zurückging, was angefragt ist und was noch zurückgehen kann, und listet ihre
   Erstattungen. „Zurückzahlen“ (für Benutzer, die Bestellungen bearbeiten dürfen) fragt nach dem
@@ -47,6 +47,11 @@
 - Der Teil in der Administration lädt auch unter Shopware 6.6: Neben dem Build für 6.7 liegt einer für 6.6.
 - Der QR-Code der Zahlungsseite wird auch auf dem Server gezeichnet und erscheint ohne JavaScript; neue Abhängigkeit `bacon/bacon-qr-code`.
 - Als Vorbereitung für Erstattungen zahlt „Zurückzahlen“ auch an eine Adresse zurück, die der Kunde genannt hat, mit zweimal eingegebenem Destination Tag; die Erstattung zeigt, wer das Ziel wann eingetragen hat.
+- EURGH, ein Euro-Stablecoin von GateHub, auf dem XRP Ledger und auf Xahau: je Chain eine Zahlungsart und ein Schalter, ab Werk aus. Angeboten, solange das Empfangskonto eine Trustline zum Herausgeber hat; eine Bestellung in anderer Währung wird zum Eurokurs umgerechnet.
+- RLUSD, USDC und EURC sind bei einer neuen Installation ab Werk aus; ein Update lässt die Schalter, wie sie sind.
+- Nach einem Update über die Konsole konnte die Zahlungsart eines neuen Stablecoins fehlen. Beim Einschalten des Stablecoins wird sie angelegt.
+- Die Zahlungsarten XRP, RLUSD und USDC nennen ihre Chain „XRP Ledger“ statt „XRPL“, auch nach einem Update.
+- Shop zum Ausprobieren (`dev/try`): EURGH auf beiden Chains, und `LD_TRY_CURRENCY=USD` startet die Storefront in US-Dollar.
 
 # 1.12.1
 - Shop zum Ausprobieren (`dev/try`): RLUSD und USDC werden einzeln eingeschaltet. Solange ein

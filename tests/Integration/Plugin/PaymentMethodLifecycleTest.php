@@ -18,6 +18,7 @@ use Shopware\Core\Framework\Plugin\Context\UpdateContext;
 use Shopware\Core\Framework\Plugin\Util\PluginIdProvider;
 use Shopware\Core\Framework\Test\TestCaseBase\IntegrationTestBehaviour;
 use Shopware\Core\Framework\Uuid\Uuid;
+use Shopware\Core\System\SystemConfig\SystemConfigService;
 
 /**
  * The plugin's payment methods follow the plugin: on when it is activated,
@@ -33,7 +34,7 @@ class PaymentMethodLifecycleTest extends TestCase
 {
     use IntegrationTestBehaviour; // wraps each test in a rolled-back DB transaction
 
-    private const RELEASED = ['ledgerdirect_xahau_xah', 'ledgerdirect_xrpl_rlusd', 'ledgerdirect_xrpl_usdc', 'ledgerdirect_xrpl_xrp'];
+    private const RELEASED = ['ledgerdirect_xahau_eurgh', 'ledgerdirect_xahau_xah', 'ledgerdirect_xrpl_eurgh', 'ledgerdirect_xrpl_rlusd', 'ledgerdirect_xrpl_usdc', 'ledgerdirect_xrpl_xrp'];
 
     private const STELLAR = ['ledgerdirect_stellar_eurc', 'ledgerdirect_stellar_usdc', 'ledgerdirect_stellar_xlm'];
 
@@ -125,6 +126,28 @@ class PaymentMethodLifecycleTest extends TestCase
     }
 
     /**
+     * An update on the console can leave a new asset without its method. The
+     * merchant's switch creates it; the other methods stay as they are.
+     */
+    public function testSwitchingAnAssetOnCreatesItsMissingMethod(): void
+    {
+        $eurgh = PaymentMethodInstaller::paymentMethodIdFor('xrpl-eurgh-payment');
+        $this->connection()->executeStatement('DELETE FROM `payment_method` WHERE `id` = :id', ['id' => Uuid::fromHexToBytes($eurgh)]);
+        $this->assertArrayNotHasKey('ledgerdirect_xrpl_eurgh', $this->active());
+
+        $config = $this->getContainer()->get(SystemConfigService::class);
+        $config->setMultiple(['LedgerDirect.config.xrplIsEurghEnabled' => false, 'LedgerDirect.config.xrplIsRlusdEnabled' => true]);
+        $this->assertArrayNotHasKey('ledgerdirect_xrpl_eurgh', $this->active(), 'not before it is switched on');
+
+        $config->setMultiple(['LedgerDirect.config.xrplIsEurghEnabled' => true, 'LedgerDirect.config.xrplIsRlusdEnabled' => true]);
+        $this->assertSame(array_replace(array_fill_keys(self::RELEASED, false), ['ledgerdirect_xrpl_eurgh' => true]), $this->active());
+
+        $this->switchAll(false);
+        $config->setMultiple(['LedgerDirect.config.xrplIsEurghEnabled' => true]);
+        $this->assertSame(array_fill_keys(self::RELEASED, false), $this->active(), 'an existing method keeps its switch');
+    }
+
+    /**
      * An update is not an activation: a method the merchant switched off
      * stays off, and one that is on stays on.
      */
@@ -139,7 +162,7 @@ class PaymentMethodLifecycleTest extends TestCase
         $this->plugin->update(new UpdateContext($this->plugin, Context::createDefaultContext(), '6.7.0.0', '1.0.0', $this->migrations(), '1.0.1'));
 
         $this->assertSame(
-            ['ledgerdirect_xahau_xah' => true, 'ledgerdirect_xrpl_rlusd' => true, 'ledgerdirect_xrpl_usdc' => false, 'ledgerdirect_xrpl_xrp' => true],
+            array_replace(array_fill_keys(self::RELEASED, true), ['ledgerdirect_xrpl_usdc' => false]),
             $this->active()
         );
     }
