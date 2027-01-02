@@ -10,7 +10,6 @@ use Hardcastle\LedgerDirect\Core\Payment\SettlementPolicy;
 use Hardcastle\LedgerDirect\Core\Port\XrplTransactionRepositoryInterface;
 use Hardcastle\LedgerDirect\Core\Price\OraclesDisagreeException;
 use Hardcastle\LedgerDirect\Core\Price\PriceService;
-use Hardcastle\LedgerDirect\Core\Price\PriceUnavailableException;
 use Hardcastle\LedgerDirect\Core\Stellar\HorizonClient;
 use Hardcastle\LedgerDirect\Core\Stellar\MemoIdService;
 use Hardcastle\LedgerDirect\Core\Stellar\PaymentIntentService as StellarPaymentIntentService;
@@ -677,21 +676,22 @@ class OrderTransactionServiceTest extends TestCase
         $this->assertSame($account, $intent['destination_account']);
     }
 
-    /**
-     * The list of methods leaves EURGH out of a shop in another currency. An order can still name it
-     * (chosen before the currency was changed, or by id over the Store API): nothing is quoted and
-     * nothing stored, so no such order waits for a payment.
-     */
+    /** An order in another currency is converted at the euro's rate. */
     #[DataProvider('eurghChains')]
-    public function testAnOrderInAnotherCurrencyIsNotQuotedInEurgh(string $chain): void
+    public function testPrepareQuotesAnOrderInDollarsInEurgh(string $chain): void
     {
-        $this->transactionRepository->shouldReceive('nextDestinationTagSequence')->never();
-        $this->orderTransactionRepository->shouldReceive('upsert')->never();
         $orderTransaction = $this->givenOrderTransaction(PaymentMethodInstaller::paymentMethodIdFor(strtolower($chain) . '-eurgh-payment'));
-
-        $this->expectException(PriceUnavailableException::class);
+        if ($chain === 'XRPL') {
+            $this->transactionRepository->shouldReceive('nextDestinationTagSequence')->once()->andReturn(0);
+        }
+        $this->expectUpsertCapturing($customFields);
+        $this->httpClient = new StubHttpClient(1.25);
 
         $this->createService(Fixtures::getStaticEurghConfiguration(), 'USD')->prepareOrderTransaction($this->givenOrder(), $orderTransaction, $this->context);
+
+        $intent = $customFields[0]['customFields'][OrderTransactionService::CUSTOM_FIELDS_KEY];
+        $this->assertSame(['EURGH/USD', 1.25], [$intent['pairing'], $intent['exchange_rate']]);
+        $this->assertEquals((new StablecoinRegistry())->getEURGHAmount('testnet', '80.00', $chain), $intent['amount_requested']);
     }
 
     /**

@@ -28,7 +28,6 @@ use Shopware\Core\Checkout\Payment\SalesChannel\PaymentMethodRouteResponse;
 use Shopware\Core\Framework\Context;
 use Shopware\Core\Framework\DataAbstractionLayer\Search\Criteria;
 use Shopware\Core\Framework\DataAbstractionLayer\Search\EntitySearchResult;
-use Shopware\Core\System\Currency\CurrencyEntity;
 use Shopware\Core\System\SalesChannel\SalesChannelContext;
 use Symfony\Component\HttpFoundation\Request;
 
@@ -50,9 +49,6 @@ class PaymentMethodRouteDecoratorTest extends TestCase
 
     /** @var list<array{account: string, asset: string, network: string}> */
     private array $xrplAsked = [];
-
-    /** The currency the shop shows prices in, or the order's when an order is paid again. */
-    private string $currency = 'EUR';
 
     private ?\Throwable $xrplThrows = null;
 
@@ -124,28 +120,6 @@ class PaymentMethodRouteDecoratorTest extends TestCase
             [PaymentMethodInstaller::XRP_PAYMENT_ID, PaymentMethodInstaller::RLUSD_PAYMENT_ID, self::OTHER_METHOD],
             array_values($methods->getIds())
         );
-    }
-
-    /**
-     * EURGH has a price in euros only (AssetDescriptor::quotableIn()). In another currency it is
-     * left out before the receiving account is asked about it; every other method stays.
-     */
-    public function testAnAssetWithoutAPriceInTheShopsCurrencyIsNotOffered(): void
-    {
-        $onXrpl = PaymentMethodInstaller::paymentMethodIdFor('xrpl-eurgh-payment');
-        $onXahau = PaymentMethodInstaller::paymentMethodIdFor('xahau-eurgh-payment');
-        $xah = PaymentMethodInstaller::paymentMethodIdFor('xahau-xah-payment');
-        $others = [PaymentMethodInstaller::XRP_PAYMENT_ID, PaymentMethodInstaller::RLUSD_PAYMENT_ID, $xah, self::OTHER_METHOD];
-
-        $ids = array_values($this->load(Fixtures::getStaticEurghConfiguration())->getIds());
-        $this->assertSame([PaymentMethodInstaller::XRP_PAYMENT_ID, PaymentMethodInstaller::RLUSD_PAYMENT_ID, $onXrpl, $xah, $onXahau, self::OTHER_METHOD], $ids);
-
-        foreach (['USD', 'CHF', 'GBP'] as $currency) {
-            $this->currency = $currency;
-            $this->xrplAsked = [];
-            $this->assertSame($others, array_values($this->load(Fixtures::getStaticEurghConfiguration())->getIds()), $currency);
-            $this->assertNotContains('EURGH', array_column($this->xrplAsked, 'asset'), $currency);
-        }
     }
 
     /** Each chain has a switch of its own, and an account whose trust line is asked for on that chain. */
@@ -244,9 +218,6 @@ class PaymentMethodRouteDecoratorTest extends TestCase
         $inner->shouldReceive('load')->once()->andReturn($response);
         /** @var SalesChannelContext&MockInterface $salesChannelContext */
         $salesChannelContext = Mockery::mock(SalesChannelContext::class);
-        $currency = new CurrencyEntity();
-        $currency->setIsoCode($this->currency);
-        $salesChannelContext->shouldReceive('getCurrency')->andReturn($currency);
 
         // Stellar: the real inspector over the core's fake HTTP client, with a cache per checkout
         // as in the shop, so XLM and USDC share one Horizon read. XRPL and Xahau: a stub.

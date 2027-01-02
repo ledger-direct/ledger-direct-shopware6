@@ -65,7 +65,7 @@ It sets the XRP Ledger account only; Xahau keeps the shop's own account there, a
 sets it again. If the Xahau testnet or its faucet does not answer, the Xahau settings stay as they were
 (on a fresh shop: XAH off) and the next `up` tries again.
 `LD_TRY_CURRENCY=USD` starts the storefront in US dollars instead of euros; the next `up` switches an
-existing shop. EURGH is offered only in euros.
+existing shop.
 `LD_TRY_PORT` moves the shop off port 8091 (`LD_TRY_TLS_PORT` its https port, 8491, with a
 self-signed certificate). `docker compose down` stops the stack and keeps the shop and its orders;
 `docker compose down -v` resets everything, and the next `up` starts from a fresh shop.
@@ -221,7 +221,7 @@ Settings → Extensions → My extensions → LedgerDirect → Configure. One ca
 | Accept payments on the XRP Ledger | The chain as a whole. Off, none of its payment methods is offered at checkout. On for every installation that has a receiving address configured. |
 | Use testnet | On by default. The receiving address must belong to the selected network. |
 | Merchant wallet address, mainnet and testnet | The shop's receiving account on each network; the one for the selected network is used. Checked when saved: an address that is not an XRPL account is refused. |
-| Enable RLUSD payments, Enable USDC payments, Enable EURGH payments | Whether the stablecoin payment methods are offered; the receiving account needs the trustline first. Off by default, EURGH only for orders in euros (see [EURGH](#eurgh)). XRP needs no switch. |
+| Enable RLUSD payments, Enable USDC payments, Enable EURGH payments | Whether the stablecoin payment methods are offered; the receiving account needs the trustline first. Off by default. XRP needs no switch. |
 | Quote validity in seconds | How long a quoted amount stays fixed, on every chain. Default 300. |
 
 **LedgerDirect – Xahau**
@@ -235,7 +235,7 @@ switch is off by default, so nothing is offered until a merchant turns it on.
 | Accept payments on Xahau | Off by default. On, with a receiving account, XAH is offered, and EURGH once its switch below is on and the receiving account has a trustline to the issuer. |
 | Use testnet | On by default. |
 | Receiving account, mainnet and testnet | The address of your Xahau account (`r…`). Checked when saved. |
-| Enable EURGH payments | Whether EURGH is offered on Xahau. Off by default, and only for orders in euros (see [EURGH](#eurgh)). |
+| Enable EURGH payments | Whether EURGH is offered on Xahau (see [EURGH](#eurgh)). Off by default. |
 
 Use an account of its own for Xahau. An address has the same form on Xahau and on the XRP Ledger, and
 the same keys open the same address on both, so the plugin cannot tell from an address which network
@@ -298,8 +298,7 @@ EURGH is a euro stablecoin issued by GateHub, on the XRP Ledger and on Xahau. On
 - **The receiving account needs a trustline to the issuer**, on each chain you take EURGH on: the one on the
   XRP Ledger does not count on Xahau. Until it is there, the payment method is not offered, and the
   configuration names the issuer's address under the receiving account.
-- **Only for orders in euros.** EURGH has a price in euros and in no other currency, so a shop in another
-  currency does not offer it, and neither does one whose customer switched to another currency.
+- **Orders in another currency** are converted at the euro's exchange rate (Kraken, and EURC on Coingecko).
 - **Changing EURGH back into euros:** see GateHub.
 
 EURGH is off until you switch it on: *Enable EURGH payments* on the chain's card. After an update, look at
