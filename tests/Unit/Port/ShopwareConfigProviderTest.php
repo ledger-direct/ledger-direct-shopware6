@@ -145,7 +145,7 @@ class ShopwareConfigProviderTest extends TestCase
 
         $unset = Fixtures::getStaticXahauConfiguration();
         unset($unset['LedgerDirect.config.xahauIsEurghEnabled']);
-        $this->assertTrue((new ShopwareConfigProvider(ConfigurationServiceMock::createInstance($unset)))->isAssetEnabled('XAHAU', 'EURGH'), 'on by default, as every issued asset');
+        $this->assertFalse((new ShopwareConfigProvider(ConfigurationServiceMock::createInstance($unset)))->isAssetEnabled('XAHAU', 'EURGH'), 'off until the merchant switches it on');
 
         $withoutEurgh = new ShopwareConfigProvider(ConfigurationServiceMock::createInstance(
             ['LedgerDirect.config.xahauIsEurghEnabled' => false] + Fixtures::getStaticEurghConfiguration()

@@ -71,12 +71,31 @@ class ConfigurationServiceTest extends TestCase
         $this->assertFalse($this->configurationService->isAssetEnabled('XRPL', 'USDC'));
     }
 
-    public function testAssetTogglesDefaultToEnabledWhenUnconfigured(): void
+    /**
+     * An asset toggle that was never stored reads as the default config.xml
+     * gives it: on for every issued asset but EURGH.
+     */
+    public function testAnUnconfiguredAssetToggleReadsAsItsDefaultInConfigXml(): void
     {
         $configurationService = ConfigurationServiceMock::createInstance([]);
+        $defaults = [];
+        $fields = simplexml_load_file(__DIR__ . '/../../../src/Resources/config/config.xml')->xpath('//input-field[@type="bool"]');
 
-        $this->assertTrue($configurationService->isAssetEnabled('XRPL', 'RLUSD'));
-        $this->assertTrue($configurationService->isAssetEnabled('XRPL', 'USDC'));
+        foreach ($fields as $field) {
+            if (preg_match('/^(xrpl|xahau|stellar)Is([A-Z][a-z]+)Enabled$/', (string) $field->name, $toggle) !== 1) {
+                continue;
+            }
+
+            [$chain, $asset] = [strtoupper($toggle[1]), strtoupper($toggle[2])];
+            $defaults[$chain . ' ' . $asset] = (string) $field->defaultValue === 'true';
+            $this->assertSame($defaults[$chain . ' ' . $asset], $configurationService->isAssetEnabled($chain, $asset), (string) $field->name);
+        }
+
+        ksort($defaults);
+        $this->assertSame(
+            ['STELLAR EURC' => true, 'STELLAR USDC' => true, 'XAHAU EURGH' => false, 'XRPL EURGH' => false, 'XRPL RLUSD' => true, 'XRPL USDC' => true],
+            $defaults
+        );
     }
 
     /**

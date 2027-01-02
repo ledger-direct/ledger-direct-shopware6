@@ -47,7 +47,9 @@
 - Der Teil in der Administration lädt auch unter Shopware 6.6: Neben dem Build für 6.7 liegt einer für 6.6.
 - Der QR-Code der Zahlungsseite wird auch auf dem Server gezeichnet und erscheint ohne JavaScript; neue Abhängigkeit `bacon/bacon-qr-code`.
 - Als Vorbereitung für Erstattungen zahlt „Zurückzahlen“ auch an eine Adresse zurück, die der Kunde genannt hat, mit zweimal eingegebenem Destination Tag; die Erstattung zeigt, wer das Ziel wann eingetragen hat.
-- EURGH, ein Euro-Stablecoin von GateHub, auf dem XRP Ledger und auf Xahau: je Chain eine Zahlungsart und ein Schalter. Angeboten bei Bestellungen in Euro, solange das Empfangskonto eine Trustline zum Herausgeber hat.
+- EURGH, ein Euro-Stablecoin von GateHub, auf dem XRP Ledger und auf Xahau: je Chain eine Zahlungsart und ein Schalter, ab Werk aus. Angeboten bei Bestellungen in Euro, solange das Empfangskonto eine Trustline zum Herausgeber hat.
+- Die Zahlungsarten XRP, RLUSD und USDC nennen ihre Chain „XRP Ledger“ statt „XRPL“, auch nach einem Update.
+- Shop zum Ausprobieren (`dev/try`): EURGH auf beiden Chains, und `LD_TRY_CURRENCY=USD` startet die Storefront in US-Dollar.
 
 # 1.12.1
 - Shop zum Ausprobieren (`dev/try`): RLUSD und USDC werden einzeln eingeschaltet. Solange ein

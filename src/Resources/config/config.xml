@@ -94,7 +94,7 @@
             <helpText lang="nl-NL">EURGH, een euro-stablecoin van GateHub. Wordt bij het afrekenen alleen aangeboden voor bestellingen in euro en zolang het ontvangstaccount een trustline naar de uitgever heeft.</helpText>
             <helpText lang="es-ES">EURGH, una stablecoin en euros emitida por GateHub. Solo se ofrece en el pago para pedidos en euros y mientras la cuenta receptora tenga una trustline con el emisor.</helpText>
             <helpText lang="pt-PT">EURGH, uma stablecoin em euros emitida pela GateHub. Só é oferecida na finalização da compra para encomendas em euros e enquanto a conta de receção tiver uma trustline para o emissor.</helpText>
-            <defaultValue>true</defaultValue>
+            <defaultValue>false</defaultValue>
         </input-field>
 
         <input-field type="int">
@@ -198,7 +198,7 @@
             <helpText lang="nl-NL">EURGH, een euro-stablecoin van GateHub. Wordt bij het afrekenen alleen aangeboden voor bestellingen in euro en zolang het ontvangstaccount een trustline naar de uitgever heeft.</helpText>
             <helpText lang="es-ES">EURGH, una stablecoin en euros emitida por GateHub. Solo se ofrece en el pago para pedidos en euros y mientras la cuenta receptora tenga una trustline con el emisor.</helpText>
             <helpText lang="pt-PT">EURGH, uma stablecoin em euros emitida pela GateHub. Só é oferecida na finalização da compra para encomendas em euros e enquanto a conta de receção tiver uma trustline para o emissor.</helpText>
-            <defaultValue>true</defaultValue>
+            <defaultValue>false</defaultValue>
         </input-field>
 
         <!-- What the saved receiving account lacks (trust line, activation, deposit authorization); read-only, stores nothing. -->
