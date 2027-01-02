@@ -3,7 +3,7 @@ name: Try stack
 # The try-it stack in dev/try: every pull request and every push to master builds the image from the
 # checkout, starts the stack the way a visitor does and runs dev/try/smoke.sh against it (storefront,
 # catalogue, guest order, payment page markup contract, status endpoint PS-01 and PS-07), then walks
-# the storefront in a real browser with XRP, RLUSD, USDC and XAH. It installs the plugin into a fresh
+# the storefront in a real browser with XRP, RLUSD, USDC, EURGH and XAH. It installs the plugin into a fresh
 # Shopware the way a merchant does from the store zip.
 #
 # No image is published: dockware's base layers carry the Tideways daemon (proprietary) and Filebeat
@@ -114,20 +114,20 @@ jobs:
       # XAH is walked like the other assets, on purpose: the step checks that the try shop takes XAH
       # out of the box. While the Xahau testnet or its faucet does not answer, the shop starts
       # without XAH and this step fails; rerun it once Xahau answers.
-      - name: Browser walk (XRP, RLUSD, USDC, XAH)
+      - name: Browser walk (XRP, RLUSD, USDC, EURGH, XAH)
         working-directory: dev/try/browser
         env:
           CHROME: /usr/bin/google-chrome
         run: |
           npm install --no-audit --no-fund
           mkdir -p screenshots
-          for asset in xrp rlusd usdc xah; do
+          for asset in xrp rlusd usdc eurgh xah; do
             echo "== $asset"
             # Shortly after a testnet reset a stablecoin's issuer may not be back, and the shop leaves
             # that asset off, each by itself (ownWallet() in setup.php): reset.mjs decides for the
             # one asset, from the shop's log and the testnet, whether that is the case (a warning,
             # the walk skipped) or not (the walk runs).
-            if [ "$asset" = rlusd ] || [ "$asset" = usdc ]; then
+            if [ "$asset" = rlusd ] || [ "$asset" = usdc ] || [ "$asset" = eurgh ]; then
               if (cd .. && docker compose logs --no-color shopware) | node reset.mjs "${asset^^}"; then continue; fi
             fi
             node visitor.mjs http://localhost:8091 screenshots "$asset"
