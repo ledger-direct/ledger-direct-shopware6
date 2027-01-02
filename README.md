@@ -302,8 +302,8 @@ EURGH is a euro stablecoin issued by GateHub, on the XRP Ledger and on Xahau. On
   currency does not offer it, and neither does one whose customer switched to another currency.
 - **Changing EURGH back into euros:** see GateHub.
 
-EURGH is off until you switch it on: *Enable EURGH payments* on the chain's card, and after an update also
-the payment method itself under Settings → Shop → Payment methods, where a new one arrives inactive.
+EURGH is off until you switch it on: *Enable EURGH payments* on the chain's card. After an update, look at
+the payment method itself too, under Settings → Shop → Payment methods: a new one can be inactive there.
 
 ### Setting up WalletConnect
 

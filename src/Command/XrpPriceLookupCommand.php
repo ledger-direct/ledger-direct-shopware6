@@ -6,34 +6,36 @@ use Hardcastle\LedgerDirect\Core\ChainCatalog;
 use Hardcastle\LedgerDirect\Core\Price\PriceService;
 use Hardcastle\LedgerDirect\Core\Price\PriceUnavailableException;
 use Hardcastle\LedgerDirect\Port\ShopwareConfigProvider;
+use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
 
+#[AsCommand(
+    name: 'ledger-direct:xrp-price:lookup',
+    description: 'Price lookup against the core price oracles',
+)]
 class XrpPriceLookupCommand extends Command
 {
-    protected static $defaultName = 'ledger-direct:xrp-price:lookup';
-
     private PriceService $priceService;
 
     private ShopwareConfigProvider $configProvider;
 
     public function __construct(PriceService $priceService, ShopwareConfigProvider $configProvider)
     {
-        parent::__construct(self::$defaultName);
+        parent::__construct();
         $this->priceService = $priceService;
         $this->configProvider = $configProvider;
     }
 
     /**
-     * Configure the command options and description.
+     * Configure the command options.
      */
     public function configure(): void
     {
         parent::configure();
 
-        $this->setDescription('Price lookup against the core price oracles');
         $this->addOption('iso', null, InputOption::VALUE_REQUIRED, 'Quote currency ISO code, e.g. EUR');
         $this->addOption('chain', null, InputOption::VALUE_REQUIRED, 'XRPL or STELLAR', ChainCatalog::XRPL);
         $this->addOption('asset', null, InputOption::VALUE_OPTIONAL, 'The asset; the chain\'s native one by default');

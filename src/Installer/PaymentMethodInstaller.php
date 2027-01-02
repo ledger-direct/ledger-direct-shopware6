@@ -288,6 +288,26 @@ class PaymentMethodInstaller
     }
 
     /**
+     * Creates one asset's payment method, active, where it is missing. An
+     * existing one is not touched: the merchant may have renamed it or
+     * switched it off.
+     */
+    public function installMissing(string $chain, string $asset, Context $context): bool
+    {
+        foreach (self::paymentMethodsFor($chain) as $paymentMethod) {
+            if ($paymentMethod['name'] !== $asset || $this->exists($paymentMethod, $context)) {
+                continue;
+            }
+
+            $this->upsertPaymentMethod(['active' => true] + $paymentMethod, $context);
+
+            return true;
+        }
+
+        return false;
+    }
+
+    /**
      * @param array<string, mixed> $paymentMethod
      */
     private static function isPreviewMethod(array $paymentMethod): bool

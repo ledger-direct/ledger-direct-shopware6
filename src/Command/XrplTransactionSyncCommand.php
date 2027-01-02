@@ -9,15 +9,18 @@ use Hardcastle\LedgerDirect\Installer\PaymentMethodInstaller;
 use Hardcastle\LedgerDirect\Port\DbalStellarPaymentRepository;
 use Hardcastle\LedgerDirect\Port\DbalXrplTransactionRepository;
 use Hardcastle\LedgerDirect\Port\ShopwareConfigProvider;
+use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
 
+#[AsCommand(
+    name: 'ledger-direct:xrpl-transaction:sync',
+    description: 'Sync the incoming payments of a receiving account from the ledger',
+)]
 class XrplTransactionSyncCommand extends Command
 {
-    protected static $defaultName = 'ledger-direct:xrpl-transaction:sync';
-
     private SyncService $syncService;
 
     private DbalXrplTransactionRepository $transactionRepository;
@@ -33,20 +36,19 @@ class XrplTransactionSyncCommand extends Command
         private readonly SyncService $xahauSync,
         private readonly DbalXrplTransactionRepository $xahauRepository,
     ) {
-        parent::__construct(self::$defaultName);
+        parent::__construct();
         $this->syncService = $syncService;
         $this->transactionRepository = $transactionRepository;
         $this->configProvider = $configProvider;
     }
 
     /**
-     * Configure the command options and description.
+     * Configure the command options.
      */
     public function configure(): void
     {
         parent::configure();
 
-        $this->setDescription('Sync the incoming payments of a receiving account from the ledger');
         $this->addOption('chain', null, InputOption::VALUE_REQUIRED, 'XRPL, STELLAR or XAHAU', ChainCatalog::XRPL);
         $this->addOption('address', null, InputOption::VALUE_REQUIRED, 'The receiving account to check for incoming payments');
         $this->addOption(

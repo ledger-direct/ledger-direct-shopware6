@@ -6,15 +6,18 @@ use Hardcastle\LedgerDirect\Core\ChainCatalog;
 use Hardcastle\LedgerDirect\Core\Xrpl\XrplClient;
 use Hardcastle\LedgerDirect\Port\DbalStellarPaymentRepository;
 use Hardcastle\LedgerDirect\Port\ShopwareConfigProvider;
+use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
 
+#[AsCommand(
+    name: 'ledger-direct:xrpl-transaction:lookup',
+    description: 'Transaction lookup: XRPL and Xahau on the ledger by --hash or --ctid; Stellar in the synced table by --account and --id',
+)]
 class XrplTransactionLookupCommand extends Command
 {
-    protected static $defaultName = 'ledger-direct:xrpl-transaction:lookup';
-
     private XrplClient $xrplClient;
 
     private ShopwareConfigProvider $configProvider;
@@ -25,19 +28,18 @@ class XrplTransactionLookupCommand extends Command
         private readonly DbalStellarPaymentRepository $stellarRepository,
         private readonly XrplClient $xahauClient,
     ) {
-        parent::__construct(self::$defaultName);
+        parent::__construct();
         $this->xrplClient = $xrplClient;
         $this->configProvider = $configProvider;
     }
 
     /**
-     * Configure the command options and description.
+     * Configure the command options.
      */
     public function configure(): void
     {
         parent::configure();
 
-        $this->setDescription('Transaction lookup: XRPL and Xahau on the ledger by --hash or --ctid; Stellar in the synced table by --account and --id');
         $this->addOption('chain', null, InputOption::VALUE_REQUIRED, 'XRPL, STELLAR or XAHAU', ChainCatalog::XRPL);
         $this->addOption('hash', null, InputOption::VALUE_OPTIONAL, 'XRPL, Xahau: hash identifying a tx');
         $this->addOption('ctid', null, InputOption::VALUE_OPTIONAL, 'XRPL, Xahau: CTID identifying a validated tx');
