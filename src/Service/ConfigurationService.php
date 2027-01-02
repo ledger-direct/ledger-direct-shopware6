@@ -34,9 +34,6 @@ class ConfigurationService
 
     public const DEFAULT_QUOTE_EXPIRY_SECONDS = 300;
 
-    /** Issued assets a merchant switches on; as their defaultValue in config.xml. */
-    private const ASSETS_OFF_BY_DEFAULT = ['EURGH'];
-
     private SystemConfigService $systemConfigService;
 
     private LoggerInterface $logger;
@@ -160,13 +157,14 @@ class ConfigurationService
     }
 
     /**
-     * The per-asset toggle (`xrplIsRlusdEnabled`), on by default as the XRPL
-     * toggles always were, but for EURGH. Whether the asset exists on the chain, or is the
-     * native one that has no toggle, is the config provider's business.
+     * The per-asset toggle (`xrplIsRlusdEnabled`), off by default as in
+     * config.xml: a stablecoin needs a trust line first. Whether the asset exists
+     * on the chain, or is the native one that has no toggle, is the config
+     * provider's business.
      */
     public function isAssetEnabled(string $chain, string $assetCode): bool
     {
-        return $this->getBool($this->chainKey($chain, 'Is' . ucfirst(strtolower($assetCode)) . 'Enabled'), !in_array(strtoupper($assetCode), self::ASSETS_OFF_BY_DEFAULT, true));
+        return $this->getBool($this->chainKey($chain, 'Is' . ucfirst(strtolower($assetCode)) . 'Enabled'), false);
     }
 
     private function chainKey(string $chain, string $suffix): string

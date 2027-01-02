@@ -221,7 +221,7 @@ Settings → Extensions → My extensions → LedgerDirect → Configure. One ca
 | Accept payments on the XRP Ledger | The chain as a whole. Off, none of its payment methods is offered at checkout. On for every installation that has a receiving address configured. |
 | Use testnet | On by default. The receiving address must belong to the selected network. |
 | Merchant wallet address, mainnet and testnet | The shop's receiving account on each network; the one for the selected network is used. Checked when saved: an address that is not an XRPL account is refused. |
-| Enable RLUSD payments, Enable USDC payments, Enable EURGH payments | Whether the stablecoin payment methods are offered; the receiving account needs the trustline first. EURGH is off by default and only for orders in euros (see [EURGH](#eurgh)). XRP needs no switch. |
+| Enable RLUSD payments, Enable USDC payments, Enable EURGH payments | Whether the stablecoin payment methods are offered; the receiving account needs the trustline first. Off by default, EURGH only for orders in euros (see [EURGH](#eurgh)). XRP needs no switch. |
 | Quote validity in seconds | How long a quoted amount stays fixed, on every chain. Default 300. |
 
 **LedgerDirect – Xahau**
@@ -264,7 +264,7 @@ the preview without a change for anyone who never switched it on.
 | Accept payments on Stellar (preview) | Off by default. On, with a receiving account, XLM is offered; USDC and EURC are offered as well once their switch below is on and the receiving account has a trust line to the issuer. |
 | Use testnet | On by default. |
 | Receiving account, mainnet and testnet | The public key of your Stellar account (`G…`). Checked when saved. |
-| Enable USDC payments, Enable EURC payments | Circle's USDC and EURC. Offered at checkout only while the receiving account has a trust line to the issuer; the plugin checks that through Horizon, cached. |
+| Enable USDC payments, Enable EURC payments | Circle's USDC and EURC. Off by default. Offered at checkout only while the receiving account has a trust line to the issuer; the plugin checks that through Horizon, cached. |
 
 A payment method is offered at checkout only while its chain is on, has a receiving address and the
 asset is enabled — and, for a Stellar issued asset, while the receiving account has its trust line.

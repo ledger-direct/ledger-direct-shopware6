@@ -66,7 +66,7 @@
             <label lang="nl-NL">Betalingen met RLUSD inschakelen</label>
             <label lang="es-ES">Activar pagos con RLUSD</label>
             <label lang="pt-PT">Ativar pagamentos com RLUSD</label>
-            <defaultValue>true</defaultValue>
+            <defaultValue>false</defaultValue>
         </input-field>
 
         <input-field type="bool">
@@ -77,7 +77,7 @@
             <label lang="nl-NL">Betalingen met USDC inschakelen</label>
             <label lang="es-ES">Activar pagos con USDC</label>
             <label lang="pt-PT">Ativar pagamentos com USDC</label>
-            <defaultValue>true</defaultValue>
+            <defaultValue>false</defaultValue>
         </input-field>
 
         <input-field type="bool">
@@ -284,7 +284,7 @@
             <helpText lang="nl-NL">USDC van Circle. Wordt bij het afrekenen alleen aangeboden zolang het ontvangstaccount een trustline naar de uitgever heeft.</helpText>
             <helpText lang="es-ES">USDC de Circle. Solo se ofrece en el pago mientras la cuenta receptora tenga una trustline con el emisor.</helpText>
             <helpText lang="pt-PT">USDC da Circle. Só é oferecido na finalização da compra enquanto a conta de receção tiver uma trustline para o emissor.</helpText>
-            <defaultValue>true</defaultValue>
+            <defaultValue>false</defaultValue>
         </input-field>
 
         <input-field type="bool">
@@ -301,7 +301,7 @@
             <helpText lang="nl-NL">EURC van Circle, gekoppeld aan de euro. Wordt bij het afrekenen alleen aangeboden zolang het ontvangstaccount een trustline naar de uitgever heeft.</helpText>
             <helpText lang="es-ES">EURC de Circle, vinculado al euro. Solo se ofrece en el pago mientras la cuenta receptora tenga una trustline con el emisor.</helpText>
             <helpText lang="pt-PT">EURC da Circle, indexado ao euro. Só é oferecido na finalização da compra enquanto a conta de receção tiver uma trustline para o emissor.</helpText>
-            <defaultValue>true</defaultValue>
+            <defaultValue>false</defaultValue>
         </input-field>
         <!-- What the saved receiving account lacks (trust line, activation, deposit authorization); read-only, stores nothing. -->
         <component name="ledger-direct-account-check">

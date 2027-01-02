@@ -73,7 +73,7 @@ class ConfigurationServiceTest extends TestCase
 
     /**
      * An asset toggle that was never stored reads as the default config.xml
-     * gives it: on for every issued asset but EURGH.
+     * gives it: off for every issued asset.
      */
     public function testAnUnconfiguredAssetToggleReadsAsItsDefaultInConfigXml(): void
     {
@@ -93,7 +93,7 @@ class ConfigurationServiceTest extends TestCase
 
         ksort($defaults);
         $this->assertSame(
-            ['STELLAR EURC' => true, 'STELLAR USDC' => true, 'XAHAU EURGH' => false, 'XRPL EURGH' => false, 'XRPL RLUSD' => true, 'XRPL USDC' => true],
+            ['STELLAR EURC' => false, 'STELLAR USDC' => false, 'XAHAU EURGH' => false, 'XRPL EURGH' => false, 'XRPL RLUSD' => false, 'XRPL USDC' => false],
             $defaults
         );
     }
@@ -109,15 +109,15 @@ class ConfigurationServiceTest extends TestCase
             'LedgerDirect.config.stellarEnabled' => true,
             'LedgerDirect.config.useStellarTestnet' => false,
             'LedgerDirect.config.stellarMainnetDestinationAccount' => ' GCGEFYLIJXTISHBB3LENEJNGDBU7XHEI4F2PTLY4OSZ5Q5YF7ZWVNQIA ',
-            'LedgerDirect.config.stellarIsEurcEnabled' => false,
+            'LedgerDirect.config.stellarIsEurcEnabled' => true,
         ]);
 
         $this->assertTrue($configurationService->isChainEnabled('STELLAR'));
         $this->assertSame('mainnet', $configurationService->getNetwork('STELLAR'));
         $this->assertSame('GCGEFYLIJXTISHBB3LENEJNGDBU7XHEI4F2PTLY4OSZ5Q5YF7ZWVNQIA', $configurationService->getDestinationAccount('STELLAR'), 'trimmed');
         $this->assertSame('', $configurationService->getAccount('STELLAR', 'testnet'));
-        $this->assertFalse($configurationService->isAssetEnabled('STELLAR', 'EURC'));
-        $this->assertTrue($configurationService->isAssetEnabled('STELLAR', 'USDC'), 'on by default');
+        $this->assertTrue($configurationService->isAssetEnabled('STELLAR', 'EURC'));
+        $this->assertFalse($configurationService->isAssetEnabled('STELLAR', 'USDC'), 'off by default');
     }
 
     /**

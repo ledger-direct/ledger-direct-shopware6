@@ -101,7 +101,7 @@ class ShopwareConfigProviderTest extends TestCase
         $this->assertSame('GCGEFYLIJXTISHBB3LENEJNGDBU7XHEI4F2PTLY4OSZ5Q5YF7ZWVNQIA', $provider->getDestinationAccount('STELLAR'));
         $this->assertTrue($provider->isAssetEnabled('STELLAR', 'XLM'), 'native: on with the chain');
         $this->assertFalse($provider->isAssetEnabled('STELLAR', 'USDC'), 'toggle off');
-        $this->assertTrue($provider->isAssetEnabled('STELLAR', 'EURC'), 'toggle never stored: on');
+        $this->assertFalse($provider->isAssetEnabled('STELLAR', 'EURC'), 'toggle never stored: off');
         $this->assertFalse($provider->isAssetEnabled('STELLAR', 'RLUSD'), 'not a Stellar asset');
         $this->assertSame('rpgmK4KczivhfUv4iLLgFRANGE4gmyTgnr', $provider->getDestinationAccount('XRPL'), 'the other chain is untouched');
     }
