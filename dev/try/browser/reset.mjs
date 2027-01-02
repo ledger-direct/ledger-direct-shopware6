@@ -1,5 +1,5 @@
 // Whether the walk of one stablecoin may be skipped because of a testnet reset. Takes the asset
-// (RLUSD or USDC), reads the shop's log on stdin and exits 0 ("skip, with a warning") only when all
+// (RLUSD, USDC or EURGH), reads the shop's log on stdin and exits 0 ("skip, with a warning") only when all
 // of this holds:
 //   - the shop's setup left this asset off because its issuer is not back
 //     ("<asset> is off: its issuer r… is not on the testnet", or "… has an account on the testnet
@@ -8,8 +8,8 @@
 //     (anybody can send a deleted address the reserve; only the holder of its key can switch on
 //     DefaultRipple, which every issuer of these stablecoins sets);
 //   - the testnet is younger than sixty days of ledgers (validated ledger index below 1 600 000,
-//     about 3.24 s per ledger): a reset starts the index at 1, and the issuers of RLUSD and USDC
-//     come back only when Ripple and Circle create them again.
+//     about 3.24 s per ledger): a reset starts the index at 1, and the issuers of RLUSD,
+//     USDC and EURGH come back only when Ripple, Circle and GateHub create them again.
 // Anything else exits 1 and the walk runs, so it fails where it should: an issuer missing longer
 // than a reset explains may have come back under another address, and only the issuer's own
 // documentation says which. Each asset is decided by itself: the one whose issuer is back is walked
@@ -19,9 +19,9 @@
 const RPC = 'https://s.altnet.rippletest.net:51234';
 const RESET_WINDOW_LEDGERS = 1_600_000;
 const SECONDS_PER_LEDGER = 3.24;
-const ASSETS = ['RLUSD', 'USDC'];
-// One fixed pattern for both assets; the asset asked for is compared afterwards, never put into it.
-const OFF = /\[ledger-direct-try\] (RLUSD|USDC) is off: its issuer (r[1-9A-HJ-NP-Za-km-z]{24,34}) (?:is not on the testnet|has an account on the testnet that does not issue)/g;
+const ASSETS = ['RLUSD', 'USDC', 'EURGH'];
+// One fixed pattern for all of them; the asset asked for is compared afterwards, never put into it.
+const OFF = /\[ledger-direct-try\] (RLUSD|USDC|EURGH) is off: its issuer (r[1-9A-HJ-NP-Za-km-z]{24,34}) (?:is not on the testnet|has an account on the testnet that does not issue)/g;
 /** lsfDefaultRipple of an AccountRoot. */
 const LSF_DEFAULT_RIPPLE = 0x00800000;
 
